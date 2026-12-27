@@ -2,3 +2,4 @@ android-signing-key/
 *.jks
 *.apk
 node_modules/
+_site/
