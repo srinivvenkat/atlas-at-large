@@ -291,8 +291,8 @@ $('#lobby').addEventListener('click', async e => {
   const id = e.target.closest('button')?.id, link = Net.link(room?.code), text = `Play Atlas at Large with me. The code is ${room?.code}.`;
   if (id === 'lstart') Net.send({ t: 'start' });
   if (id === 'lleave') leave();
-  if (id === 'share') { if (window.AtlasApp) return AtlasApp.share(link ? `${text}\n${link}` : text); if (navigator.share) return navigator.share(link ? { title: 'Atlas at Large', text, url: link } : { title: 'Atlas at Large', text }).catch(() => {}); }
-  if (id === 'share' || id === 'copy') { const what = link || room.code; try { if (window.AtlasApp) AtlasApp.copy(what); else await navigator.clipboard.writeText(what); toast(link ? 'Invite link copied' : 'Code copied'); } catch { toast(what, true); } }
+  if (id === 'share') { if (navigator.share) return navigator.share(link ? { title: 'Atlas at Large', text, url: link } : { title: 'Atlas at Large', text }).catch(() => {}); }
+  if (id === 'share' || id === 'copy') { const what = link || room.code; try { await navigator.clipboard.writeText(what); toast(link ? 'Invite link copied' : 'Code copied'); } catch { toast(what, true); } }
 });
 function drawMatch(m) {
   const w = world(m.cfg.map), r = m.r;
@@ -309,13 +309,13 @@ function drawMatch(m) {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) Net.wake(); });
 window.atlasJoin = code => { cfg.mode = 'online'; drawSetup(); joinOnline(code); };
-window.atlasBack = () => { // Android's back button: true means the page dealt with it
+window.atlasBack = () => { // the phone's Back button (see install.js): true means it did something
   const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; }
   if (!$('#game').hidden) { open('menu'); return true; }
   if (!$('#lobby').hidden) { leave(); return true; }
   return false;
 };
 drawSetup();
-function invited() { const m = location.hash.match(/^#join=([A-Za-z]{6})$/); if (m) { history.replaceState(null, '', location.pathname); if (Net.live) leave(); atlasJoin(m[1]); } }
+function invited() { const m = location.hash.match(/^#join=([A-Za-z]{6})$/); if (m) { history.replaceState(history.state, '', location.pathname); if (Net.live && room?.code === m[1].toUpperCase()) return; if (!$('#game').hidden || !$('#lobby').hidden) leave(); atlasJoin(m[1]); } }
 window.addEventListener('hashchange', invited); invited();
 }

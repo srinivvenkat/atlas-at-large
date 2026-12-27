@@ -1,11 +1,17 @@
-// node build.cjs : packs src/ into one page, for every place it runs.
-//   atlas-at-large.html   opens on its own in a browser
-//   docs/index.html          the web version, served by GitHub Pages
-//   android/.../index.html  the app's copy
-// game.json holds the name, the Android id and the web address (https://name.github.io/repo/) that the app's invite links use.
+// node build.cjs : packs src/ into docs/, the folder GitHub Pages serves.
+// The game is one page, plus what a browser needs to install it as an app: a manifest, icons and a service worker (sw.js).
 const fs = require('fs'), path = require('path'), at = f => path.join(__dirname, f), src = f => fs.readFileSync(at('src/' + f), 'utf8');
-const { name, web } = JSON.parse(fs.readFileSync(at('game.json'), 'utf8'));
-if (web && !/^https:\/\/[\w./-]+\/$/.test(web)) throw Error('web in game.json should look like https://example.com/game/ (with the last slash)');
-const js = [fs.readFileSync(at('vendor/peerjs.min.js'), 'utf8').replace(/\/\/# sourceMappingURL.*/, ''), ...['maps.js', 'engine.js', 'room.js', 'mapview.js', 'net.js', 'game.js'].map(src)].join('\n').replace('/*WEB*/', () => web).replace(/<\/script/g, '<\\/script');
-const page = src('page.html').replace('/*STYLE*/', () => src('style.css')).replace('/*SCRIPT*/', () => js).replaceAll('Atlas at Large', name.replace(/[&<>'"`$\\]/g, ''));
-for (const f of ['atlas-at-large.html', 'docs/index.html', 'android/app/src/main/assets/index.html']) { fs.mkdirSync(path.dirname(at(f)), { recursive: true }); fs.writeFileSync(at(f), page); }
+const { name, version } = JSON.parse(fs.readFileSync(at('game.json'), 'utf8')), safe = name.replace(/[&<>'"`$\\]/g, '');
+const js = [fs.readFileSync(at('vendor/peerjs.min.js'), 'utf8').replace(/\/\/# sourceMappingURL.*/, ''), ...['maps.js', 'engine.js', 'room.js', 'mapview.js', 'net.js', 'game.js', 'install.js'].map(src)].join('\n').replace(/<\/script/g, '<\\/script');
+const page = src('page.html').replace('/*STYLE*/', () => src('style.css')).replace('/*SCRIPT*/', () => js).replace('/*VERSION*/', version).replaceAll('Atlas at Large', safe);
+const icon = (file, size, purpose) => ({ src: file, sizes: `${size}x${size}`, type: 'image/png', purpose });
+const manifest = JSON.stringify({
+  id: './', name, short_name: name, description: 'Hide on a real transit map, or hunt the hider down with questions.', lang: 'en',
+  start_url: './', scope: './', display: 'standalone', background_color: '#86c1c4', theme_color: '#86c1c4', categories: ['games'],
+  icons: [icon('icon-192.png', 192, 'any'), icon('icon-512.png', 512, 'any'), icon('icon-maskable.png', 512, 'maskable')],
+  launch_handler: { client_mode: 'navigate-existing' }
+}, null, 2) + '\n';
+const icons = ['icon-192.png', 'icon-512.png', 'icon-maskable.png', 'apple-touch-icon.png'].map(f => [f, fs.readFileSync(at('src/web/' + f))]);
+const sum = require('crypto').createHash('sha256'); for (const x of [page, manifest, src('web/sw.js'), ...icons.map(i => i[1])]) sum.update(x);
+const out = [['index.html', page], ['manifest.webmanifest', manifest], ['sw.js', src('web/sw.js').replaceAll('/*BUILD*/', sum.digest('hex').slice(0, 12))], ['.nojekyll', ''], ...icons];
+fs.mkdirSync(at('docs'), { recursive: true }); for (const [f, data] of out) fs.writeFileSync(at('docs/' + f), data);

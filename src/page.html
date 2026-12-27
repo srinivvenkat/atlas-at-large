@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Atlas at Large</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Hide on a real transit map, or hunt the hider down with questions.">
+<meta name="theme-color" content="#86c1c4"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>/*STYLE*/</style></head><body>
 <main id="setup">
   <h1>Atlas at Large</h1>
@@ -10,6 +12,7 @@
   <div class="maps" id="maps"></div>
   <section class="box" id="group"><h2>Players. The first hides first</h2><div id="players"></div></section>
   <section class="box" id="skillRow"><div class="set"><label for="skill">Computer seeker</label><select id="skill"><option value="relaxed">Relaxed</option><option value="sharp">Sharp</option></select></div></section>
+  <button id="install" class="wide" hidden>Install as an app</button>
   <div class="start"><button class="go" id="start">Start</button><button class="plain" data-rules>How to play</button></div>
 </main>
 <main id="lobby" hidden></main>
@@ -32,7 +35,8 @@
   <h3>Hider's cards</h3><p>Every answer earns the hider a card. Weaker questions pay one card. Stronger ones let the hider draw two and keep one. The hider can play one card a turn, right after the question and before the seeker travels.</p><ul id="chelp"></ul>
   <h3>Win</h3><p>Both players get a round as the hider, and each round lasts until the hider is found. Whoever lasted longer wins, counting any Bonus turn cards still in hand. If you are level, the one who left the seeker with more possible stops wins.</p>
   <h3>Online</h3><p>Create a game and share its code or link. Both players need the game open. Where the hider is stays on the hider's device until the round ends.</p>
-  <h3>Map data</h3><p class="note">Place names and populations from GeoNames (CC BY 4.0). Outlines from Natural Earth. New York stops from the MTA, borough shapes from NYC Open Data. London stops and connections from tubemaps (ISC licence), and borough shapes from the London Datastore: contains National Statistics and Ordnance Survey data © Crown copyright and database right 2012. Terrain and density are game ratings, and some stations between stops are left out. Devices are connected with PeerJS (MIT licence). <a href="https://github.com/srinivvenkat/atlas-at-large/blob/main/CREDITS.md" target="_blank" rel="noopener">Full credits and licences</a></p>
+  <h3>Install</h3><p>In Chrome, open the menu and choose Install app, or Add to Home screen. On an iPhone, use Share, then Add to Home Screen. Playing the computer or passing one phone around then works offline, and new versions arrive by themselves.</p>
+  <h3>Map data</h3><p class="note">Place names and populations from GeoNames (CC BY 4.0). Outlines from Natural Earth. New York stops from the MTA, borough shapes from NYC Open Data. London stops and connections from tubemaps (ISC licence), and borough shapes from the London Datastore: contains National Statistics and Ordnance Survey data © Crown copyright and database right 2012. Terrain and density are game ratings, and some stations between stops are left out. Devices are connected with PeerJS (MIT licence). <a href="https://github.com/srinivvenkat/atlas-at-large/blob/main/CREDITS.md" target="_blank" rel="noopener">Full credits and licences</a>. Version /*VERSION*/.</p>
   <p style="margin-top:16px"><button class="go" id="closeRules">Got it</button></p>
 </dialog>
 <script>/*SCRIPT*/</script></body></html>

@@ -4,6 +4,8 @@ Hide on a real transit map, or hunt the hider down with questions. A game for on
 
 **Play it:** https://srinivvenkat.github.io/atlas-at-large/
 
+To install it, open that page in Chrome on Android and choose **Install app** from the menu. On an iPhone, use Share, then **Add to Home Screen**. Installed, it opens like any other app, plays offline against the computer, and updates itself.
+
 ## The rules
 
 1. **Hide.** The hider secretly picks one stop at least two legs from where the seeker starts, to hide at.
@@ -46,7 +48,7 @@ The hider starts with none. Each answer earns a card from a shuffled deck, and t
 
 - **Seek:** find the computer in as few turns as you can. **Hide:** last as long as you can against it. The game remembers your best on each map. **Both:** one round each.
 - **Two players:** pass one device back and forth.
-- **Online:** one player creates a game and shares its six-letter code or a link. It works between the Android app and any browser.
+- **Online:** one player creates a game and shares its six-letter code or a link. Installed or in a browser tab makes no difference.
 
 ## Where the seeker starts
 
@@ -76,10 +78,10 @@ No simulated round went past turn 30. Before the hider could slip away, stops wi
 
 ## Files
 
-- `game.json`: the name, the Android id, the web address used in invite links, and the version. Raise `build` by one for every new app file.
+- `game.json`: the name and the version.
 - `src/engine.js`: the rules. `src/room.js`: the online match. `src/net.js`: connections. `src/mapview.js`: map drawing. `src/game.js`: screens.
-- `node build.cjs` packs the game into `docs/index.html` (the web version), `atlas-at-large.html` and the Android app's copy.
-- `android/`: the app, a thin wrapper round the page. After `build.cjs`, run `SIGNING_DIR=<key folder> gradle assembleRelease` there. The signing key is not in this repository.
+- `src/install.js`, `src/web/`: what makes it installable: icons, offline play, updates, the Back button.
+- `node build.cjs` packs everything into `docs/`, which GitHub Pages serves. Pushing a new build is the whole release.
 - `node test/room.test.cjs` checks the online rules. `node sim.cjs 2.4 solo` reruns the balance test.
 - `tools/build-maps.cjs` holds the choice of stops, lines, terrain and density. To add a place, add a block there and rebuild. It needs the source data listed in [CREDITS.md](CREDITS.md).
 - Older versions are in the history: the first commit has one to three seekers, buses and tickets, and version 1.0 has a hider who never moves.
