@@ -81,7 +81,7 @@ No simulated round went past turn 30. Before the hider could slip away, stops wi
 - `game.json`: the name and the version.
 - `src/engine.js`: the rules. `src/room.js`: the online match. `src/net.js`: connections. `src/mapview.js`: map drawing. `src/game.js`: screens.
 - `src/install.js`, `src/web/`: what makes it installable: icons, offline play, updates, the Back button.
-- `node build.cjs` packs everything into `index.html`, `sw.js`, `manifest.webmanifest` and the icons in the top folder, which GitHub Pages serves. Pushing a new build is the whole release.
+- `node build.cjs` packs everything into `_site/`, which is not committed. Pushing to `main` is the whole release: `.github/workflows/pages.yml` checks, builds and publishes it.
 - `node test/room.test.cjs` checks the online rules. `node sim.cjs 2.4 solo` reruns the balance test.
 - `tools/build-maps.cjs` holds the choice of stops, lines, terrain and density. To add a place, add a block there and rebuild. It needs the source data listed in [CREDITS.md](CREDITS.md).
 - Older versions are in the history: the first commit has one to three seekers, buses and tickets, and version 1.0 has a hider who never moves.
