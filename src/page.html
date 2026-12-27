@@ -24,13 +24,14 @@
 <div id="toast" role="status" hidden></div>
 <dialog id="rules">
   <h2>How to play</h2>
-  <h3>Hide</h3><p>The hider secretly picks one stop at least two legs from where the seeker starts, and stays there for the whole round.</p>
+  <h3>Hide</h3><p>The hider secretly picks one stop at least two legs from where the seeker starts, to hide at.</p>
   <h3>Seek</h3><p>Each turn the seeker asks one question, then travels one leg or stays put. Stopping at the hider's stop finds them at once.</p>
+  <h3>Slip away</h3><p>After every second turn, the hider may ride one leg to another stop, but not onto the seeker. The seeker sees which line they took, not where they got off, and can use every question again. The map keeps track of where the hider could be.</p>
   <ul><li>Trains, subways and ferries all work the same way. One leg is one stop to the next along any line.</li><li>Every question is answered from where the seeker stands, and each can be used only once or twice a round.</li></ul>
   <h3>Questions</h3><ul id="qhelp"></ul>
   <h3>Hider's cards</h3><p>Every answer earns the hider a card. Weaker questions pay one card. Stronger ones let the hider draw two and keep one. The hider can play one card a turn, right after the question and before the seeker travels.</p><ul id="chelp"></ul>
   <h3>Win</h3><p>Both players get a round as the hider, and each round lasts until the hider is found. Whoever lasted longer wins, counting any Bonus turn cards still in hand. If you are level, the one who left the seeker with more possible stops wins.</p>
-  <h3>Online</h3><p>Create a game and share its code or link. Both players need the game open. The hiding place stays on the hider's device until the round ends.</p>
+  <h3>Online</h3><p>Create a game and share its code or link. Both players need the game open. Where the hider is stays on the hider's device until the round ends.</p>
   <h3>Map data</h3><p class="note">Place names and populations from GeoNames (CC BY 4.0). Outlines from Natural Earth. New York stops from the MTA, borough shapes from NYC Open Data. London stops and connections from tubemaps (ISC licence), and borough shapes from the London Datastore: contains National Statistics and Ordnance Survey data © Crown copyright and database right 2012. Terrain and density are game ratings, and some stations between stops are left out. Devices are connected with PeerJS (MIT licence). <a href="https://github.com/srinivvenkat/atlas-at-large/blob/main/CREDITS.md" target="_blank" rel="noopener">Full credits and licences</a></p>
   <p style="margin-top:16px"><button class="go" id="closeRules">Got it</button></p>
 </dialog>

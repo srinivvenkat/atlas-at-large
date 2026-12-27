@@ -2,7 +2,8 @@
 // The host's page runs the room (ROOM). The hider's page alone holds the full round and shares only its public part.
 const WEB = '/*WEB*/'; // address of the web version, for invite links made in the app
 const Net = {
-  PREFIX: 'atlas-at-large-', BEAT: 4000, LOST: 13000,
+  // Raise the number in PREFIX when a change means old and new versions cannot play together.
+  PREFIX: 'atlas-at-large-2-', BEAT: 4000, LOST: 13000,
   store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage is optional */ } return null; },
   token() { if (!this.me) { this.me = this.store('atlas-token'); if (!/^\w{32}$/.test(this.me)) { this.me = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); this.store('atlas-token', this.me); } } return this.me; },
   link(code) { const base = WEB || (!window.AtlasApp && location.protocol.startsWith('http') ? location.origin + location.pathname : '') || ''; return base && `${base}#join=${code}`; },
@@ -63,7 +64,7 @@ const Net = {
       c.on('data', m => { if (peer !== this.peer) return; this.heard = Date.now(); if (m?.t !== 'beat') this.fromRoom(m); });
       c.on('close', () => this.redial(peer)); c.on('error', () => this.redial(peer));
     });
-    peer.on('error', e => { if (peer !== this.peer) return; if (e.type === 'peer-unavailable' && !this.known) { this.stop(); this.store('atlas-room', null); return this.on.gone('No open game has that code. Check it, and ask the host to have the game on screen.'); } this.redial(peer); });
+    peer.on('error', e => { if (peer !== this.peer) return; if (e.type === 'peer-unavailable' && !this.known) { this.stop(); this.store('atlas-room', null); return this.on.gone('No open game has that code. Check it, and ask the host to have the game on screen. Both of you need the same version.'); } this.redial(peer); });
   },
   redial(peer) { if (peer !== this.peer || !this.live) return; this.peer = this.conn = null; peer.destroy(); this.on.link(false); this.again = setTimeout(() => this.live && this.dial(), Math.min(6000, 800 * ++this.fails)); },
   beat() {
@@ -102,7 +103,7 @@ const Net = {
   send(m) { // one thing this player did
     const v = this.view;
     if (m.t === 'hide') { const w = ROOM.world(v.cfg.map); this.keeper = { code: v.code, round: v.round, w, r: newRound(w, RULES, m.stop) }; this.share(); return true; }
-    if (['reply', 'keep', 'card'].includes(m.t)) { if (!this.keeper || !ROOM.play(this.keeper.w, this.keeper.r, true, m)) return false; this.share(); return true; }
+    if (['reply', 'keep', 'card', 'slip'].includes(m.t)) { if (!this.keeper || !ROOM.play(this.keeper.w, this.keeper.r, true, m)) return false; this.share(); return true; }
     return this.up(m.t === 'ask' || m.t === 'move' ? { t: 'do', m } : m);
   }
 };

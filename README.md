@@ -1,21 +1,22 @@
 # Atlas at Large
 
-Hide on a real transit map, or hunt the hider down with questions. A game for one or two players, mixing the chase of Scotland Yard with the questions of Jet Lag's Hide + Seek.
+Hide on a real transit map, or hunt the hider down with questions. A game for one or two players, mixing the moving fugitive of Scotland Yard with the questions of Jet Lag's Hide + Seek.
 
 **Play it:** https://srinivvenkat.github.io/atlas-at-large/
 
 ## The rules
 
-1. **Hide.** The hider secretly picks one stop at least two legs from where the seeker starts, and stays there all round.
+1. **Hide.** The hider secretly picks one stop at least two legs from where the seeker starts, to hide at.
 2. **Seek.** Each turn the seeker asks one question. The hider answers, earns a card and may play one card. Then the seeker travels one leg or stays put.
-3. **Found.** Stopping at the hider's stop finds them at once.
-4. **Win.** A round lasts until the hider is found. Then the players swap. Whoever lasted longer wins, counting Bonus turn cards still in hand. If that is level, the one who left the seeker with more possible stops wins.
+3. **Slip away.** After every second turn the hider may ride one leg to another stop, but not onto the seeker. The seeker sees which line they took, not where they got off, and can use every question again. The map works out where the hider could now be.
+4. **Found.** Stopping at the hider's stop finds them at once.
+5. **Win.** A round lasts until the hider is found. Then the players swap. Whoever lasted longer wins, counting Bonus turn cards still in hand. If that is level, the one who left the seeker with more possible stops wins.
 
 **Travel.** Trains, subways and ferries all work the same way. One leg is one stop to the next along any line. There are no tickets.
 
 **Questions.** All are answered from where the seeker stands.
 
-| Question | Answer | Uses per round | Cards drawn |
+| Question | Answer | Uses, until the hider slips away | Cards drawn |
 |---|---|---|---|
 | Radar, three distances set per map | Yes or no | 1 each | 2, keep 1 |
 | Terrain: same as here? | Yes or no | 2 | 1 |
@@ -34,6 +35,7 @@ The hider starts with none. Each answer earns a card from a shuffled deck, and t
 |---|---|---|
 | Veto | 3 | Refuse the question just asked. It still counts as used. |
 | Bonus turn | 3 | If found while holding it, count as found one turn later. Only in games where both players hide. |
+| Hidden ticket | 2 | Use it when slipping away. The seeker is not told the line. |
 | Jammed radar | 2 | No radar questions for the next two turns. |
 | Thick fog | 2 | No terrain, density or water questions for the next two turns. |
 | Broken compass | 2 | No thermometer or compass questions for the next two turns. |
@@ -52,12 +54,12 @@ Each map's starting stop was chosen by letting the computer hunt for every possi
 
 | Map | Start | Found on average, relaxed / sharp computer | 95% of rounds over by |
 |---|---|---|---|
-| London | Waterloo | turn 9.3 / 7.2 | turn 16 / 12 |
-| New York | Times Square | turn 10.0 / 7.9 | turn 17 / 14 |
-| Switzerland | Thun | turn 9.4 / 8.7 | turn 16 / 14 |
-| Japan | Osaka | turn 9.0 / 7.7 | turn 15 / 12 |
+| London | Waterloo | turn 10.8 / 8.5 | turn 18 / 14 |
+| New York | Times Square | turn 10.6 / 8.6 | turn 18 / 14 |
+| Switzerland | Thun | turn 10.9 / 10.1 | turn 19 / 17 |
+| Japan | Osaka | turn 9.7 / 8.2 | turn 16 / 13 |
 
-What still helps a hider most is a stop with few connections, near or far. New York favours its edge the most: Van Cortlandt Park lasts about 13 to 15 turns. Busy central areas are the easiest for the computer to search, because so many lines pass through them. People may find that different.
+No simulated round went past turn 30. Before the hider could slip away, stops with a single connection were clearly the best. Now a hider there is easily cornered, and distance from the start matters little, though New York still leans towards its edge. Busy central areas remain the easiest for the computer to search. People may find that different.
 
 ## Where the maps bend reality
 
@@ -70,7 +72,7 @@ What still helps a hider most is a stop with few connections, near or far. New Y
 
 - Devices connect directly to each other. [PeerJS](https://github.com/peers/peerjs) (MIT licence) runs the free public service that introduces them by code. If a direct link is blocked, traffic goes through PeerJS's relay. There is no server of our own.
 - The host's device runs the game, so it has to stay open. A player who drops keeps their place, and "Back to game" on the Online screen brings them back within three hours.
-- The hiding stop and the cards stay on the hider's own device until the round ends. The seeker's device gets only the answers and the number of cards. The hider's device is trusted to answer honestly.
+- Where the hider is and the cards stay on the hider's own device until the round ends. The seeker's device gets only the answers and the number of cards. The hider's device is trusted to answer honestly.
 
 ## Files
 
@@ -80,7 +82,7 @@ What still helps a hider most is a stop with few connections, near or far. New Y
 - `android/`: the app, a thin wrapper round the page. After `build.cjs`, run `SIGNING_DIR=<key folder> gradle assembleRelease` there. The signing key is not in this repository.
 - `node test/room.test.cjs` checks the online rules. `node sim.cjs 2.4 solo` reruns the balance test.
 - `tools/build-maps.cjs` holds the choice of stops, lines, terrain and density. To add a place, add a block there and rebuild. It needs the source data listed in [CREDITS.md](CREDITS.md).
-- The first commit has an earlier version, with one to three seekers, buses and tickets.
+- Older versions are in the history: the first commit has one to three seekers, buses and tickets, and version 1.0 has a hider who never moves.
 
 ## Licence
 

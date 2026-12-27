@@ -48,7 +48,7 @@ function startMatch() {
   startRound();
 }
 function startRound() {
-  Object.assign(G, { resume: null, phase: 'hide', r: null, sel: null, q: null, tab: null, active: 0, marks: new Set(), hurry: false }); $('#info').hidden = true;
+  Object.assign(G, { resume: null, getaway: false, phase: 'hide', r: null, sel: null, q: null, tab: null, active: 0, marks: new Set(), hurry: false }); $('#info').hidden = true;
   const hider = G.players[G.turnOf], seeker = G.players[1 - G.turnOf];
   G.watch = !seeker.human;
   if (!hider.human) return begin(chooseHide(G.w, G.rules));
@@ -62,6 +62,7 @@ function begin(stop) {
   draw(); if (G.watch) computerTurn();
 }
 function pass(title, text, button, then) {
+  $('#info').hidden = true;
   const p = $('#pass'); p.innerHTML = `<h1>${esc(title)}</h1><p>${esc(text)}</p><button class="go">${esc(button)}</button>`; p.hidden = false;
   p.querySelector('button').onclick = () => { p.hidden = true; then(); }; p.querySelector('button').focus();
 }
@@ -83,7 +84,8 @@ async function computerTurn() {
     if (c) { G.active = c.i; ask(w, r, c.i, c.q); G.q = c.q; draw(); await wait(1100); if (gone()) return; } else ask(w, r, 0, null);
     await hiderTurn(); if (gone()) return;
     if (r.log.length > n) await wait(1700); if (gone()) return;
-    for (let i = 0; i < r.pieces.length && !r.over; i++) { G.active = i; travel(w, r, i, chooseMove(w, r, i, Math.random, G.skill)); draw(); await wait(1000); if (gone()) return; }
+    travel(w, r, G.rules, 0, chooseMove(w, r, 0, Math.random, G.skill)); draw(); await wait(1000); if (gone()) return;
+    if (r.step === 'slip') { G.sel = null; await new Promise(f => { G.resume = f; G.hurry ? slipAway() : draw(); }); if (gone()) return; await wait(900); if (gone()) return; }
   }
   if (!gone()) finish();
 }
@@ -96,19 +98,33 @@ function finish() {
   }
   G.phase = 'done'; $('#info').hidden = true; G.q = null; G.sel = null; G.last = G.solo || G.turnOf === G.players.length - 1; draw();
 }
+// The hider's chance to ride one leg. stop null lets the computer choose; hidden uses a Hidden ticket.
+function slipAway(stop = null, hidden = false) {
+  const { r, w } = G, s = stop === null ? chooseSlip(w, r) : { to: stop, hidden };
+  if (!slip(w, r, G.rules, s.to, s.hidden)) return;
+  G.sel = null; G.getaway = false; const f = G.resume; G.resume = null;
+  if (G.watch) { draw(); return f?.(); }
+  G.active = 0; $('#info').hidden = true; if (G.players[G.turnOf].human) return pass(`Hand back to ${name(1 - G.turnOf)}`, `${name(G.turnOf)} is ready.`, 'Keep seeking', draw);
+  draw();
+}
+// Is this screen showing the hider their chance to slip away right now?
+const fleeing = () => G.phase === 'seek' && G.r.step === 'slip' && (G.net ? G.me === G.turnOf : G.watch || G.getaway);
 const legal = () => G.phase === 'hide' ? (G.net && G.me !== G.turnOf ? null : new Set(hidingSpots(G.w, G.rules)))
-  : G.phase === 'seek' && !G.watch && G.r.step === 'move' && !G.r.pieces[G.active].moved ? new Set(moves(G.w, G.r, G.r.pieces[G.active]).keys()) : null;
+  : fleeing() ? new Set(slips(G.w, G.r)) : G.phase === 'seek' && !G.watch && G.r.step === 'move' && !G.r.pieces[G.active].moved ? new Set(moves(G.w, G.r, G.r.pieces[G.active]).keys()) : null;
 function pick(i) {
   if (legal()?.has(i)) { if (G.sel === i) return confirmStop(); G.sel = i; draw(); }
   else if (G.phase === 'seek' && !G.watch && !G.auto) { G.marks.has(i) ? G.marks.delete(i) : G.marks.add(i); draw(); }
   about(i);
 }
-function confirmStop(stay) {
+function confirmStop(stay, hidden) {
+  if (fleeing()) { const to = stay ? G.r.hider : G.sel; if (!G.net) return slipAway(to, hidden); G.sel = null; return void Net.send({ t: 'slip', to, hidden }); }
   if (G.net) { const m = G.phase === 'hide' ? { t: 'hide', stop: G.sel } : { t: 'move', i: G.active, to: stay ? G.r.pieces[G.active].at : G.sel }; G.sel = null; return void Net.send(m); }
   if (G.phase === 'hide') return begin(G.sel);
-  const r = G.r, i = G.active; if (!travel(G.w, r, i, stay ? r.pieces[i].at : G.sel)) return;
+  const r = G.r, i = G.active; if (!travel(G.w, r, G.rules, i, stay ? r.pieces[i].at : G.sel)) return;
   G.sel = null; if (r.over) return finish();
-  G.active = r.step === 'move' ? r.pieces.findIndex(p => !p.moved) : 0; draw();
+  if (r.step !== 'slip') return draw();
+  if (!G.players[G.turnOf].human) return slipAway();
+  pass(`Hand over to ${name(G.turnOf)}`, `${name(1 - G.turnOf)}, look away.`, `I'm ${name(G.turnOf)}`, () => { G.getaway = true; draw(); });
 }
 function about(i) { // one line about a stop you tapped
   const s = G.w.st[i], el = $('#info'); el.hidden = false;
@@ -120,14 +136,16 @@ const act = (id, label, cls = '', off = false) => `<button id="${id}" class="${c
 const cardHtml = (id, attr) => { const c = CARDS[id], tag = attr ? 'button' : 'div'; return `<${tag} class="card ${c.kind.toLowerCase()}" ${attr || ''}><b>${c.name}</b><small>${c.text}</small></${tag}>`; };
 const TABS = { Radar: ['Radar', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/>'], Surroundings: ['Place', '<path d="M3 20h18M5 20V9l5-4 5 4v11M15 12h5v8"/>'], Direction: ['Direction', '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'], Transit: ['Line', '<path d="M4 18L10 9h5l5-5"/><circle cx="10" cy="9" r="2"/><circle cx="15" cy="9" r="2"/>'] };
 const who = () => esc(name(G.turnOf)), lastAnswer = () => { const l = G.r.log.filter(x => x.type === 'ask').at(-1); return l && l.turn === G.r.turn ? `<p class="said">${esc(l.name)} <b>${l.answer}</b></p>` : ''; };
+// What the seeker was told at the hider's last chance to move, while it is news.
+const slipNews = () => { const l = G.r.log.at(-1); return l?.type !== 'slip' ? '' : l.line === null ? 'The hider stayed where they are.' : `<b>The hider slipped away${l.line ? ` on the ${esc(l.line)}` : ' and hid the line'}.</b> You can use every question again.`; };
 const headRow = (title, extra = '') => `<div class="head"><h2>${title}</h2>${extra}</div>`;
 function sheet() {
   const { r, w } = G, m = w.map;
   if (G.net && G.phase === 'hide' && G.me !== G.turnOf) return `<h2>${who()} is hiding</h2><p>You start looking as soon as they have picked a stop.</p>${away()}`;
-  if (G.phase === 'hide') return `<h2>${is(G.turnOf, 'Pick a hiding place', who() + ', pick a hiding place')}</h2>${G.sel == null ? '<p>Tap a yellow stop. You stay there until you are found.</p>' : `<div class="end">${act('ok', 'Hide in ' + esc(w.st[G.sel].name), 'go wide')}</div>`}`;
+  if (G.phase === 'hide') return `<h2>${is(G.turnOf, 'Pick a hiding place', who() + ', pick a hiding place')}</h2>${G.sel == null ? `<p>Tap a yellow stop. After every second turn you can slip one leg away.</p>` : `<div class="end">${act('ok', 'Hide in ' + esc(w.st[G.sel].name), 'go wide')}</div>`}`;
   if (G.phase === 'done') {
     const o = r.over, at = esc(w.st[r.hider].name), t = G.turnOf, win = rank(G.results)[0], tie = G.results.some(x => x !== win && x.turn + x.bonus === win.turn + win.bonus);
-    const lead = G.solo && cfg.mode === 'seek' ? `The computer was hiding at ${at}` : `${is(t, 'You were', who() + ' was')} found at ${at} on turn ${o.turn}`;
+    const lead = G.solo && cfg.mode === 'seek' ? `The computer was at ${at}${new Set(r.trail).size > 1 ? `, after hiding at ${esc(w.st[r.trail[0]].name)}` : ''}` : `${is(t, 'You were', who() + ' was')} found at ${at} on turn ${o.turn}`;
     const verdict = G.solo ? (cfg.mode === 'seek' ? `Found on turn ${o.turn}` : `You lasted until turn ${o.turn}`) : !G.last ? `${is(G.net ? G.nextUp : t + 1, 'You hide', esc(name(G.net ? G.nextUp : t + 1)) + ' hides')} next` : `${is(win.i, 'You win', esc(name(win.i)) + ' wins')} the match`;
     return `<h2>${verdict}</h2><p>${lead}.${o.bonus && !G.solo ? ` Bonus turns make it ${o.turn + o.bonus}.` : ''}${G.record ? ' ' + G.record : ''}${G.last && !G.solo && tie ? ' It was a tie on turns, settled by who left more possible stops.' : ''}</p>`
       + (G.solo || G.results.length < 2 ? '' : `<table>${rank(G.results).map((x, i) => `<tr class="${G.last && !i ? 'win' : ''}"><td>${esc(name(x.i))}</td><td>${esc(x.stop)}</td><td>Turn ${x.turn + x.bonus}</td></tr>`).join('')}</table>`)
@@ -142,18 +160,25 @@ function sheet() {
     if (r.step === 'keep') return `<div class="head"><h2>${head('keep one card')}</h2>${lastAnswer()}</div><div class="cards">${r.offer.map((c, k) => cardHtml(c, `data-keep="${k}"`)).join('')}</div>`;
     return `<div class="head"><h2>${head('play a curse?')}</h2>${act('hold', 'Not now', 'plain')}</div><div class="cards">${r.hand.filter((c, k) => playable(r, c) && r.hand.indexOf(c) === k).map(c => cardHtml(c, `data-play="${c}"`)).join('')}</div>`;
   }
+  if (fleeing()) { // the hider's chance to move
+    const line = G.sel == null ? '' : seenOn(w, r, G.sel), left = l => after(w, r, l).length, n = slips(w, r).length;
+    return headRow(`Slip away?<small>at ${esc(w.st[r.hider].name)}</small>`, act('stay', 'Stay', n ? 'plain' : 'go'))
+      + (G.sel == null ? `<p class="hint">${n ? 'Tap a yellow stop to ride one leg, or stay. The seeker sees which line you take, and gets every question back.' : 'The seeker blocks your only way out.'}</p>`
+        : `<div class="end">${act('ok', `Go to ${esc(w.st[G.sel].name)}<small>The seeker sees: ${esc(line)}. ${left(line)} possible stops</small>`, 'go wide')}${r.hand.includes('ghost') ? act('ghost', `Use a Hidden ticket<small>The seeker sees no line. ${left('')} possible stops</small>`, 'pow wide') : ''}</div>`);
+  }
+  if (G.net && r.step === 'slip') return `<h2>${who()} may slip away</h2><p>You will see which line they take, if they move.</p>${away()}`;
   if (G.watch) {
     const l = r.log.at(-1), n = r.cand.length, left = `<p>${n === 1 ? 'Only one possible stop left.' : n + ' possible stops left.'}</p>`;
-    const title = G.q ? esc(G.q.text(w, r.pieces[G.active])) : !l ? 'The seeker is setting off' : l.type === 'ask' ? `${esc(l.name)}: ${l.answer}` : l.type === 'card' ? `You played ${CARDS[l.card].name}` : `The seeker ${l.from === l.to ? 'stays at' : 'goes to'} ${esc(w.st[l.to].name)}`;
+    const title = G.q ? esc(G.q.text(w, r.pieces[G.active])) : !l ? 'The seeker is setting off' : l.type === 'ask' ? `${esc(l.name)}: ${l.answer}` : l.type === 'card' ? `You played ${CARDS[l.card].name}` : l.type === 'slip' ? (l.line === null ? 'You stayed' : 'You slipped away') : `The seeker ${l.from === l.to ? 'stays at' : 'goes to'} ${esc(w.st[l.to].name)}`;
     return `<h2>${title}</h2>${G.q ? `<p>The seeker asks from ${esc(w.st[r.pieces[G.active].at].name)}.</p>` : left}${G.net ? `<p class="hint">The seeker is ${r.step === 'ask' ? 'choosing a question' : 'travelling'}.</p>${away()}` : `<div class="row end">${act('hurry', 'Skip to the result', 'plain', G.hurry)}</div>`}`;
   }
   if (G.net && ['reply', 'keep', 'card'].includes(r.step)) return (r.step === 'reply' ? `<h2>${esc(G.q.text(w, r.pieces[G.active]))}</h2><p>Waiting for ${who()} to answer.</p>` : `<h2>${who()} is choosing a card</h2>${lastAnswer()}`) + away();
   const p = r.pieces[G.active], here = `${r.step === 'ask' ? 'Your question' : 'Your move'}<small>at ${esc(w.st[p.at].name)}</small>`;
   if (r.step === 'ask') {
-    if (!r.pieces.some(x => w.questions.some(q => canAsk(w, r, x, q)))) return `<h2>${w.questions.some(q => usesLeft(r, q) > 0) ? 'No questions this turn' : 'You have used every question'}</h2><p>${r.cand.length === 1 ? 'Only one possible stop is left.' : r.cand.length + ' possible stops are left. Go and look.'}</p><div class="end">${act('skip', 'Go on', 'go wide')}</div>`;
+    if (!r.pieces.some(x => w.questions.some(q => canAsk(w, r, x, q)))) return `<h2>${w.questions.some(q => usesLeft(r, q) > 0) ? 'No questions this turn' : 'You have used every question'}</h2><p>${slipNews()} ${r.cand.length === 1 ? 'Only one possible stop is left.' : r.cand.length + ' possible stops are left. Go and look.'}</p><div class="end">${act('skip', 'Go on', 'go wide')}</div>`;
     const tab = G.tab, list = w.questions.filter(q => q.group === tab && (q.line == null || q.ok(w, p)));
     return headRow(here, act('skip', 'Skip', 'plain')) + `<div class="tabs">${Object.entries(TABS).map(([g, [t, icon]]) => `<button data-tab="${g}" aria-pressed="${tab === g}"${w.questions.some(q => q.group === g && canAsk(w, r, p, q)) ? '' : ' disabled'}><svg viewBox="0 0 24 24">${icon}</svg>${t}</button>`).join('')}</div>`
-      + (!tab ? '<p class="hint">What do you want to ask about?</p>' : `<div class="opts3">${list.map(q => { const ok = canAsk(w, r, p, q); return `<button data-q="${q.id}" aria-pressed="${G.q === q}"${ok ? '' : ' disabled'}>${q.name}${ok || usesLeft(r, q) < 1 || cursed(r, q) ? '' : `<small>${q.why}</small>`}</button>`; }).join('')}</div>`)
+      + (!tab ? `<p class="hint">${slipNews() || 'What do you want to ask about?'}</p>` : `<div class="opts3">${list.map(q => { const ok = canAsk(w, r, p, q); return `<button data-q="${q.id}" aria-pressed="${G.q === q}"${ok ? '' : ' disabled'}>${q.name}${ok || usesLeft(r, q) < 1 || cursed(r, q) ? '' : `<small>${q.why}</small>`}</button>`; }).join('')}</div>`)
       + (G.q ? `<div class="askrow"><p>${esc(G.q.text(w, p))}<small>The hider ${G.q.pay > 1 ? 'draws 2 cards, keeps 1' : 'draws 1 card'}</small></p>${act('ask', 'Ask', 'go')}</div>` : '');
   }
   const how = G.sel == null ? null : moves(w, r, p).get(G.sel), stuck = !moves(w, r, p).size;
@@ -170,7 +195,7 @@ function curses() { // what the seeker is suffering right now
 }
 function open(what) { // everything that is not needed for the current step
   const { r, w } = G, m = w.map, close = act('shut', 'Close', 'wide');
-  const log = () => [...r.log].reverse().map(l => l.type === 'card' ? `<li><span>${l.turn}</span><span class="c">${CARDS[l.card].name}</span></li>` : l.type === 'ask' ? `<li class="big"><span>${l.turn}</span><span>${esc(l.text)}<small>At ${esc(w.st[l.at].name)}</small></span><b>${l.answer}</b></li>` : `<li><span>${l.turn}</span><span>${l.from === l.to ? 'Stayed' : 'Went to ' + esc(w.st[l.to].name)}</span></li>`).join('');
+  const log = () => [...r.log].reverse().map(l => l.type === 'slip' ? `<li><span>${l.turn}</span><span class="c">${l.line === null ? 'The hider stayed' : l.line ? `The hider took the ${esc(l.line)}` : 'The hider slipped away, line hidden'}</span></li>` : l.type === 'card' ? `<li><span>${l.turn}</span><span class="c">${CARDS[l.card].name}</span></li>` : l.type === 'ask' ? `<li class="big"><span>${l.turn}</span><span>${esc(l.text)}<small>At ${esc(w.st[l.at].name)}</small></span><b>${l.answer}</b></li>` : `<li><span>${l.turn}</span><span>${l.from === l.to ? 'Stayed' : 'Went to ' + esc(w.st[l.to].name)}</span></li>`).join('');
   const mine = r && (G.net ? G.me === G.turnOf : G.players[G.turnOf].human);
   $('#drawer').innerHTML = what === 'clues' ? `<h2>Clues and moves</h2><p class="note">Numbers show the turn.</p>${r?.log.length ? `<ul id="log">${log()}</ul>` : '<p>Nothing yet.</p>'}${close}`
     : what === 'cards' ? `<h2>${mine ? is(G.turnOf, 'Your cards', 'Cards held by ' + who()) : 'The hider\'s cards'}</h2>${mine ? (r.hand.length ? `<div class="cards">${r.hand.map(c => cardHtml(c)).join('')}</div>` : '<p>None yet. Each answer earns one.</p>') : `<p>The hider holds ${r.hand.length || 'no'} ${r.hand.length === 1 ? 'card' : 'cards'}. You see a card when it is played.</p>`}${close}`
@@ -188,16 +213,16 @@ function draw() {
   const all = w.st.map(s => s.id), can = legal(), known = G.auto || G.watch;
   const out = G.phase === 'done' ? new Set() : G.phase === 'hide' ? new Set(can ? all.filter(i => !can.has(i)) : []) : known ? new Set(all.filter(i => !r.cand.includes(i))) : G.marks;
   const tokens = r ? r.pieces.map((p, i) => ({ at: p.at, color: RED, big: G.phase === 'seek' })) : [{ at: w.start, color: RED }];
-  if (r && (G.phase === 'done' || G.watch)) tokens.push({ at: r.hider, hider: true });
+  if (r && (G.phase === 'done' || G.watch || fleeing())) tokens.push({ at: r.hider, hider: true });
   if (G.phase === 'hide' && G.sel != null) tokens.push({ at: G.sel, hider: true });
   const q = G.phase === 'seek' ? G.q : null, p = r?.pieces[G.active];
   view.update({ can: G.phase === 'hide' && G.sel != null ? new Set([...can]) : can, out, sel: G.sel, tokens,
-    from: G.phase === 'hide' ? null : can ? p.at : null,
+    from: G.phase === 'hide' || !can ? null : fleeing() ? r.hider : p.at,
     layer: G.phase === 'hide' ? 'terrain' : q?.id === 'density' ? 'density' : q && ['terrain', 'water'].includes(q.id) ? 'terrain' : '',
     ring: q?.km ? { at: p.at, km: q.km } : null, split: q?.id === 'ns' || q?.id === 'ew' ? { at: p.at, axis: q.id } : q?.id === 'thermo' && p.prev != null ? { a: p.prev, b: p.at } : null,
-    trails: G.phase === 'done' ? r.pieces.map((p, i) => ({ color: RED, stops: [w.start, ...r.log.filter(l => l.type === 'move' && l.seeker === i).map(l => l.to)] })) : [] });
+    trails: G.phase === 'done' ? r.pieces.map((p, i) => ({ color: RED, stops: [w.start, ...r.log.filter(l => l.type === 'move' && l.seeker === i).map(l => l.to)] })).concat({ color: '#2c2f38', stops: r.trail }) : [] });
   // Move the map only when the step changes, to what that step is about.
-  const key = [G.turnOf, G.phase, turn, r?.step === 'move' && !G.watch ? 'move' + G.active : 'ask'].join();
+  const key = [G.turnOf, G.phase, turn, r?.step === 'move' && !G.watch ? 'move' + G.active : fleeing() ? 'slip' : 'ask'].join();
   if (key !== G.frame) { G.frame = key; view.held = false; view.frame(G.phase === 'seek' ? [...new Set([...all.filter(i => !out.has(i)), ...tokens.map(t => t.at), ...(can || [])])] : all); }
 }
 $('#game').addEventListener('click', e => {
@@ -218,9 +243,10 @@ $('#game').addEventListener('click', e => {
     case 'hold': playCard(r, null); return hiderStep();
     case 'ok': return confirmStop();
     case 'stay': return confirmStop(true);
+    case 'ghost': return confirmStop(false, true);
     case 'ask': G.tab = null; if (ask(w, r, G.active, G.q)) hiderTurn(); return;
     case 'skip': G.q = null; G.tab = null; ask(w, r, 0, null); hiderTurn(); return;
-    case 'hurry': G.hurry = true; return ['reply', 'keep', 'card'].includes(r.step) && G.resume ? hiderStep() : draw();
+    case 'hurry': G.hurry = true; return !G.resume ? draw() : r.step === 'slip' ? slipAway() : hiderStep();
     case 'next': G.turnOf++; return startRound();
     case 'again': return startMatch();
     case 'quit': return leave();

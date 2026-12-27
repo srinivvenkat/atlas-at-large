@@ -95,13 +95,14 @@ dialog{border:0;border-radius:16px;padding:22px;max-width:600px;width:calc(100% 
 <div id="toast" role="status" hidden></div>
 <dialog id="rules">
   <h2>How to play</h2>
-  <h3>Hide</h3><p>The hider secretly picks one stop at least two legs from where the seeker starts, and stays there for the whole round.</p>
+  <h3>Hide</h3><p>The hider secretly picks one stop at least two legs from where the seeker starts, to hide at.</p>
   <h3>Seek</h3><p>Each turn the seeker asks one question, then travels one leg or stays put. Stopping at the hider's stop finds them at once.</p>
+  <h3>Slip away</h3><p>After every second turn, the hider may ride one leg to another stop, but not onto the seeker. The seeker sees which line they took, not where they got off, and can use every question again. The map keeps track of where the hider could be.</p>
   <ul><li>Trains, subways and ferries all work the same way. One leg is one stop to the next along any line.</li><li>Every question is answered from where the seeker stands, and each can be used only once or twice a round.</li></ul>
   <h3>Questions</h3><ul id="qhelp"></ul>
   <h3>Hider's cards</h3><p>Every answer earns the hider a card. Weaker questions pay one card. Stronger ones let the hider draw two and keep one. The hider can play one card a turn, right after the question and before the seeker travels.</p><ul id="chelp"></ul>
   <h3>Win</h3><p>Both players get a round as the hider, and each round lasts until the hider is found. Whoever lasted longer wins, counting any Bonus turn cards still in hand. If you are level, the one who left the seeker with more possible stops wins.</p>
-  <h3>Online</h3><p>Create a game and share its code or link. Both players need the game open. The hiding place stays on the hider's device until the round ends.</p>
+  <h3>Online</h3><p>Create a game and share its code or link. Both players need the game open. Where the hider is stays on the hider's device until the round ends.</p>
   <h3>Map data</h3><p class="note">Place names and populations from GeoNames (CC BY 4.0). Outlines from Natural Earth. New York stops from the MTA, borough shapes from NYC Open Data. London stops and connections from tubemaps (ISC licence), and borough shapes from the London Datastore: contains National Statistics and Ordnance Survey data © Crown copyright and database right 2012. Terrain and density are game ratings, and some stations between stops are left out. Devices are connected with PeerJS (MIT licence). <a href="https://github.com/srinivvenkat/atlas-at-large/blob/main/CREDITS.md" target="_blank" rel="noopener">Full credits and licences</a></p>
   <p style="margin-top:16px"><button class="go" id="closeRules">Got it</button></p>
 </dialog>
@@ -125,9 +126,10 @@ if (typeof module !== 'undefined') module.exports = { MAPS };
 
 // Rules only: no drawing, no page. Runs in the browser and in Node.
 // Each turn: the seeker may ask one question, the hider answers and may play one card,
-// then the seeker travels one leg along any line (or stays). A round lasts until the hider is found.
+// then the seeker travels one leg along any line (or stays). Every second turn the hider may slip one leg away,
+// and the seeker learns only which line they took. A round lasts until the hider is found.
 // The game has one seeker. The rules here work for several, moving as a team, which sim.cjs can try out.
-const RULES = { seekers: 1, minLegs: 2, bonus: true };
+const RULES = { seekers: 1, minLegs: 2, bonus: true, slip: 2, refill: true };
 
 // How sloppy the computer seekers are: random noise added to every choice they weigh.
 const SKILL = { sharp: 0.05, relaxed: 2.4 };
@@ -135,6 +137,7 @@ const SKILL = { sharp: 0.05, relaxed: 2.4 };
 const CARDS = {
   veto: { name: 'Veto', kind: 'Power', n: 3, text: 'Refuse the question just asked. It still counts as used, and you draw nothing for it.' },
   bonus: { name: 'Bonus turn', kind: 'Power', n: 3, match: true, text: 'Keep this. If you are found while holding it, you count as found one turn later.' },
+  ghost: { name: 'Hidden ticket', kind: 'Power', n: 2, text: 'Use this when you slip away. The seeker is not told which line you took.' },
   radar: { name: 'Jammed radar', kind: 'Curse', n: 2, ban: 'Radar', turns: 2, text: 'No radar questions for the next two turns.' },
   fog: { name: 'Thick fog', kind: 'Curse', n: 2, ban: 'Surroundings', turns: 2, text: 'No terrain, density or water questions for the next two turns.' },
   compass: { name: 'Broken compass', kind: 'Curse', n: 2, ban: 'Direction', turns: 2, text: 'No thermometer or compass questions for the next two turns.' },
@@ -191,11 +194,12 @@ const hidingSpots = (w, rules) => w.st.filter(s => w.legs[w.start][s.id] >= rule
 
 function shuffled(a, rnd) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-// step runs ask -> reply (hider may veto) -> keep (choose a drawn card) -> card (hider may play one) -> move
+// step runs ask -> reply (hider may veto) -> keep (choose a drawn card) -> card (hider may play one) -> move,
+// and on every rules.slip-th turn -> slip (hider may ride one leg)
 function newRound(w, rules, hider, rnd = Math.random) {
   if (!hidingSpots(w, rules).includes(hider)) throw Error('Too close to the start');
   return {
-    hider, turn: 1, step: 'ask', pending: null, over: null,
+    hider, trail: [hider], turn: 1, step: 'ask', pending: null, over: null,
     deck: shuffled(Object.entries(CARDS).filter(([, c]) => !c.match || rules.bonus).flatMap(([id, c]) => Array(c.n).fill(id)), rnd), hand: [], offer: [], bans: {}, stuck: 0,
     log: [], used: {}, cand: hidingSpots(w, rules),
     pieces: Array.from({ length: rules.seekers }, () => ({ at: w.start, prev: null, moved: false }))
@@ -251,7 +255,7 @@ function playCard(r, id) {
   return true;
 }
 // to === the seeker's own stop means stay put.
-function travel(w, r, i, to) {
+function travel(w, r, rules, i, to) {
   const p = r.pieces[i], stay = to === p.at;
   if (r.over || r.step !== 'move' || p.moved || !(stay || moves(w, r, p).has(to))) return false;
   r.log.push({ turn: r.turn, seeker: i, type: 'move', from: p.at, to });
@@ -260,9 +264,44 @@ function travel(w, r, i, to) {
   if (to === r.hider) { r.over = { turn: r.turn, bonus: r.hand.filter(c => c === 'bonus').length, left: r.cand.length }; return true; }
   r.cand = r.cand.filter(c => c !== to);
   if (r.pieces.every(x => x.moved)) {
-    r.turn++; r.step = 'ask'; r.pieces.forEach(x => { x.moved = false; });
+    r.pieces.forEach(x => { x.moved = false; });
+    if (rules.slip && r.turn % rules.slip === 0) r.step = 'slip'; else { r.turn++; r.step = 'ask'; }
   }
   return true;
+}
+
+// Where the hider can slip to: any stop one leg away that no seeker is on.
+const slips = (w, r) => [...w.links[r.hider].keys()].filter(s => !r.pieces.some(p => p.at === s));
+// The stops the hider could be at after a getaway. line null: they stayed. line '': they rode something unknown.
+function after(w, r, line) {
+  if (line === null) return r.cand;
+  const out = new Set();
+  for (const c of r.cand) for (const [to, lines] of w.links[c]) if ((line === '' || lines.has(line)) && !r.pieces.some(p => p.at === to)) out.add(to);
+  return [...out].sort((a, b) => a - b);
+}
+// Where two lines share the track, the hider is seen on the one that gives away least.
+const seenOn = (w, r, to) => [...w.links[r.hider].get(to)].map(l => [l, after(w, r, l).length]).sort((a, b) => b[1] - a[1])[0][0];
+// to === the hider's own stop means stay. hidden plays a Hidden ticket.
+function slip(w, r, rules, to, hidden) {
+  if (r.over || r.step !== 'slip') return false;
+  const stay = to === r.hider; if (!stay && !slips(w, r).includes(to)) return false;
+  if (hidden && (stay || !r.hand.includes('ghost'))) return false;
+  const line = stay ? null : hidden ? '' : seenOn(w, r, to);
+  if (hidden) r.hand.splice(r.hand.indexOf('ghost'), 1);
+  r.cand = after(w, r, line); r.hider = to; r.trail.push(to);
+  if (!stay && rules.refill) r.used = {};
+  r.log.push({ turn: r.turn, type: 'slip', line }); r.turn++; r.step = 'ask';
+  return true;
+}
+// Computer hider: stay, or slip to where it should last longest: far from the seeker, with many stops still possible and ways out.
+function chooseSlip(w, r, rnd = Math.random) {
+  const near = s => Math.min(...r.pieces.map(p => w.legs[p.at][s])), worth = (s, cand) => 1.1 * near(s) + 1.0 * Math.log2(cand) - (near(s) === 1 ? 1.5 : 0) + 0.15 * Math.min(4, w.links[s].size) + rnd() * 0.3;
+  let best = { to: r.hider, hidden: false, v: worth(r.hider, r.cand.length) + 0.4 };
+  for (const to of slips(w, r)) {
+    const open = after(w, r, seenOn(w, r, to)).length, v = worth(to, open); if (v > best.v) best = { to, hidden: false, v };
+    if (r.hand.includes('ghost')) { const h = worth(to, after(w, r, '').length) - 1; if (h > best.v) best = { to, hidden: true, v: h }; }
+  }
+  return best;
 }
 
 // Computer seekers weigh "how far are we from the possible stops" against "how many are left".
@@ -315,7 +354,7 @@ function hiderPlays(w, r, rnd = Math.random) {
     reply(w, r, r.hand.includes('veto') && r.cand.length > 1 && (left / r.cand.length < 0.4 || left <= 2));
   }
   const near = r.pieces.map(p => w.legs[p.at][r.hider]), few = r.cand.length <= 8;
-  const worth = { veto: 5, silence: 4.5, missed: 3.6, radar: 3, compass: 3, fog: 3, bonus: 4 };
+  const worth = { veto: 5, silence: 4.5, missed: 3.6, radar: 3, compass: 3, fog: 3, bonus: 4, ghost: 3.8 };
   if (r.step === 'keep') { const v = c => worth[c] - 1.5 * r.hand.filter(x => x === c).length + rnd() * 0.5; keep(r, v(r.offer[0]) >= v(r.offer[1]) ? 0 : 1); }
   if (r.step === 'card') {
     const threat = r.pieces.some(p => moves(w, r, p).has(r.hider)), live = g => w.questions.some(q => (g === 'all' || q.group === g) && usesLeft(r, q) > 0) && !(Math.max(r.bans[g] || 0, r.bans.all || 0) > r.turn);
@@ -328,14 +367,14 @@ function hiderPlays(w, r, rnd = Math.random) {
 // Longest hidden wins (with bonus turns), then most stops still possible.
 const rank = rs => [...rs].sort((a, b) => (b.turn + b.bonus) - (a.turn + a.bonus) || b.left - a.left);
 
-if (typeof module !== 'undefined') module.exports = { question, RULES, SKILL, buildWorld, hidingSpots, newRound, CARDS, cursed, reply, keep, playable, playCard, hiderPlays, moves, travel, ask, canAsk, usesLeft, chooseQuestion, chooseMove, chooseHide, rank };
+if (typeof module !== 'undefined') module.exports = { question, RULES, SKILL, buildWorld, hidingSpots, newRound, CARDS, cursed, reply, keep, playable, playCard, hiderPlays, moves, travel, slips, slip, after, seenOn, chooseSlip, ask, canAsk, usesLeft, chooseQuestion, chooseMove, chooseHide, rank };
 
 // One online match. The host's device runs the room: who is in it, whose turn it is to hide, the results.
 // The round itself, with the hiding place, the deck and the cards, stays on the hider's own device,
 // which sends everyone else only the public part. No network code here, so it can be tested alone.
 const ROOM = (() => {
   const E = typeof require === 'function' && typeof module !== 'undefined' ? { ...require('./engine.js'), ...require('./maps.js') }
-    : { RULES, CARDS, buildWorld, hidingSpots, newRound, question, ask, reply, keep, playCard, travel, rank, MAPS };
+    : { RULES, CARDS, buildWorld, hidingSpots, newRound, question, ask, reply, keep, playCard, travel, slip, rank, MAPS };
   const worlds = {}, world = id => worlds[id] ||= E.buildWorld(E.MAPS.find(m => m.id === id));
   const MAX = 2, NO = 'That move is not allowed right now.', int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
@@ -394,24 +433,24 @@ const ROOM = (() => {
   // Applies one move to the full round. mine: it comes from the hider. Returns true if it was legal.
   function play(w, r, mine, m) {
     let ok = false;
-    if (mine) ok = m.t === 'reply' ? E.reply(w, r, !!m.veto) !== null : m.t === 'keep' ? int(m.k, 0, 1) && E.keep(r, m.k) : m.t === 'card' && (m.id === null || r.hand.includes(m.id)) && E.playCard(r, m.id);
+    if (mine) ok = m.t === 'reply' ? E.reply(w, r, !!m.veto) !== null : m.t === 'keep' ? int(m.k, 0, 1) && E.keep(r, m.k) : m.t === 'card' && (m.id === null || r.hand.includes(m.id)) && E.playCard(r, m.id) || m.t === 'slip' && int(m.to, 0, w.st.length - 1) && E.slip(w, r, E.RULES, m.to, !!m.hidden);
     else if (m.t === 'ask') { const q = E.question(w, m.q); ok = m.q === null ? E.ask(w, r, 0, null) : !!q && int(m.i, 0, r.pieces.length - 1) && E.ask(w, r, m.i, q); }
-    else if (m.t === 'move') ok = int(m.i, 0, r.pieces.length - 1) && int(m.to, 0, w.st.length - 1) && E.travel(w, r, m.i, m.to);
+    else if (m.t === 'move') ok = int(m.i, 0, r.pieces.length - 1) && int(m.to, 0, w.st.length - 1) && E.travel(w, r, E.RULES, m.i, m.to);
     if (ok && r.step === 'reply' && !r.hand.includes('veto')) E.reply(w, r, false); // nothing to decide
     return !!ok;
   }
   // What may leave the hider's device: no hiding place, no deck, no cards, until the round is over.
-  const share = r => ({ ...r, deck: [], offer: [], hider: r.over ? r.hider : null, hand: r.over ? r.hand : r.hand.map(() => 'secret') });
+  const share = r => ({ ...r, deck: [], offer: [], hider: r.over ? r.hider : null, trail: r.over ? r.trail : [], hand: r.over ? r.hand : r.hand.map(() => 'secret') });
 
   /* on every device: rebuild what arrived from known values only, so a bad message cannot break or script the page */
   function clean(w, r) {
     try {
       const N = w.st.length - 1, n = (v, lo = 0, hi = 9999) => { if (!int(v, lo, hi)) throw Error('bad number'); return v; }, card = c => { if (!Object.hasOwn(E.CARDS, c)) throw Error('bad card'); return c; };
       const qid = q => { if (!E.question(w, q)) throw Error('bad question'); return q; }, seat = i => n(i, 0, E.RULES.seekers - 1), arr = (a, max) => { if (!Array.isArray(a) || a.length > max) throw Error('bad list'); return a; };
-      if (!['ask', 'reply', 'keep', 'card', 'move'].includes(r.step) || arr(r.pieces, 3).length !== E.RULES.seekers) return null;
+      if (!['ask', 'reply', 'keep', 'card', 'move', 'slip'].includes(r.step) || arr(r.pieces, 3).length !== E.RULES.seekers) return null;
       const o = r.over && { turn: n(r.over.turn), bonus: n(r.over.bonus), left: n(r.over.left) };
       return {
-        turn: n(r.turn), step: r.step, over: o, stuck: n(r.stuck), hider: o ? n(r.hider, 0, N) : null, deck: [], offer: [],
+        turn: n(r.turn), step: r.step, over: o, stuck: n(r.stuck), hider: o ? n(r.hider, 0, N) : null, trail: o ? arr(r.trail, 5000).map(s => n(s, 0, N)) : [], deck: [], offer: [],
         pending: r.pending ? { i: seat(r.pending.i), q: qid(r.pending.q) } : null, cand: arr(r.cand, N + 1).map(c => n(c, 0, N)),
         hand: arr(r.hand, 30).map(c => c === 'secret' && !o ? c : card(c)),
         used: Object.fromEntries(Object.entries(r.used).map(([k, v]) => [w.questions.some(q => (q.count || q.id) === k) ? k : qid(k), n(v)])),
@@ -419,6 +458,7 @@ const ROOM = (() => {
         pieces: r.pieces.map(p => ({ at: n(p.at, 0, N), prev: p.prev === null ? null : n(p.prev, 0, N), moved: !!p.moved })),
         log: arr(r.log, 5000).map(l => l.type === 'ask' ? { type: 'ask', turn: n(l.turn), seeker: seat(l.seeker), q: qid(l.q), name: text(l.name, 40), at: n(l.at, 0, N), text: text(l.text, 160), answer: text(l.answer, 20), drew: n(l.drew) }
           : l.type === 'card' ? { type: 'card', turn: n(l.turn), card: card(l.card) }
+          : l.type === 'slip' ? { type: 'slip', turn: n(l.turn), line: l.line === null || l.line === '' ? l.line : w.map.lines.find(x => x.name === l.line).name }
           : { type: 'move', turn: n(l.turn), seeker: seat(l.seeker), from: n(l.from, 0, N), to: n(l.to, 0, N) })
       };
     } catch { return null; }
@@ -634,7 +674,8 @@ class MapView {
 // The host's page runs the room (ROOM). The hider's page alone holds the full round and shares only its public part.
 const WEB = 'https://srinivvenkat.github.io/atlas-at-large/'; // address of the web version, for invite links made in the app
 const Net = {
-  PREFIX: 'atlas-at-large-', BEAT: 4000, LOST: 13000,
+  // Raise the number in PREFIX when a change means old and new versions cannot play together.
+  PREFIX: 'atlas-at-large-2-', BEAT: 4000, LOST: 13000,
   store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage is optional */ } return null; },
   token() { if (!this.me) { this.me = this.store('atlas-token'); if (!/^\w{32}$/.test(this.me)) { this.me = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); this.store('atlas-token', this.me); } } return this.me; },
   link(code) { const base = WEB || (!window.AtlasApp && location.protocol.startsWith('http') ? location.origin + location.pathname : '') || ''; return base && `${base}#join=${code}`; },
@@ -695,7 +736,7 @@ const Net = {
       c.on('data', m => { if (peer !== this.peer) return; this.heard = Date.now(); if (m?.t !== 'beat') this.fromRoom(m); });
       c.on('close', () => this.redial(peer)); c.on('error', () => this.redial(peer));
     });
-    peer.on('error', e => { if (peer !== this.peer) return; if (e.type === 'peer-unavailable' && !this.known) { this.stop(); this.store('atlas-room', null); return this.on.gone('No open game has that code. Check it, and ask the host to have the game on screen.'); } this.redial(peer); });
+    peer.on('error', e => { if (peer !== this.peer) return; if (e.type === 'peer-unavailable' && !this.known) { this.stop(); this.store('atlas-room', null); return this.on.gone('No open game has that code. Check it, and ask the host to have the game on screen. Both of you need the same version.'); } this.redial(peer); });
   },
   redial(peer) { if (peer !== this.peer || !this.live) return; this.peer = this.conn = null; peer.destroy(); this.on.link(false); this.again = setTimeout(() => this.live && this.dial(), Math.min(6000, 800 * ++this.fails)); },
   beat() {
@@ -734,7 +775,7 @@ const Net = {
   send(m) { // one thing this player did
     const v = this.view;
     if (m.t === 'hide') { const w = ROOM.world(v.cfg.map); this.keeper = { code: v.code, round: v.round, w, r: newRound(w, RULES, m.stop) }; this.share(); return true; }
-    if (['reply', 'keep', 'card'].includes(m.t)) { if (!this.keeper || !ROOM.play(this.keeper.w, this.keeper.r, true, m)) return false; this.share(); return true; }
+    if (['reply', 'keep', 'card', 'slip'].includes(m.t)) { if (!this.keeper || !ROOM.play(this.keeper.w, this.keeper.r, true, m)) return false; this.share(); return true; }
     return this.up(m.t === 'ask' || m.t === 'move' ? { t: 'do', m } : m);
   }
 };
@@ -789,7 +830,7 @@ function startMatch() {
   startRound();
 }
 function startRound() {
-  Object.assign(G, { resume: null, phase: 'hide', r: null, sel: null, q: null, tab: null, active: 0, marks: new Set(), hurry: false }); $('#info').hidden = true;
+  Object.assign(G, { resume: null, getaway: false, phase: 'hide', r: null, sel: null, q: null, tab: null, active: 0, marks: new Set(), hurry: false }); $('#info').hidden = true;
   const hider = G.players[G.turnOf], seeker = G.players[1 - G.turnOf];
   G.watch = !seeker.human;
   if (!hider.human) return begin(chooseHide(G.w, G.rules));
@@ -803,6 +844,7 @@ function begin(stop) {
   draw(); if (G.watch) computerTurn();
 }
 function pass(title, text, button, then) {
+  $('#info').hidden = true;
   const p = $('#pass'); p.innerHTML = `<h1>${esc(title)}</h1><p>${esc(text)}</p><button class="go">${esc(button)}</button>`; p.hidden = false;
   p.querySelector('button').onclick = () => { p.hidden = true; then(); }; p.querySelector('button').focus();
 }
@@ -824,7 +866,8 @@ async function computerTurn() {
     if (c) { G.active = c.i; ask(w, r, c.i, c.q); G.q = c.q; draw(); await wait(1100); if (gone()) return; } else ask(w, r, 0, null);
     await hiderTurn(); if (gone()) return;
     if (r.log.length > n) await wait(1700); if (gone()) return;
-    for (let i = 0; i < r.pieces.length && !r.over; i++) { G.active = i; travel(w, r, i, chooseMove(w, r, i, Math.random, G.skill)); draw(); await wait(1000); if (gone()) return; }
+    travel(w, r, G.rules, 0, chooseMove(w, r, 0, Math.random, G.skill)); draw(); await wait(1000); if (gone()) return;
+    if (r.step === 'slip') { G.sel = null; await new Promise(f => { G.resume = f; G.hurry ? slipAway() : draw(); }); if (gone()) return; await wait(900); if (gone()) return; }
   }
   if (!gone()) finish();
 }
@@ -837,19 +880,33 @@ function finish() {
   }
   G.phase = 'done'; $('#info').hidden = true; G.q = null; G.sel = null; G.last = G.solo || G.turnOf === G.players.length - 1; draw();
 }
+// The hider's chance to ride one leg. stop null lets the computer choose; hidden uses a Hidden ticket.
+function slipAway(stop = null, hidden = false) {
+  const { r, w } = G, s = stop === null ? chooseSlip(w, r) : { to: stop, hidden };
+  if (!slip(w, r, G.rules, s.to, s.hidden)) return;
+  G.sel = null; G.getaway = false; const f = G.resume; G.resume = null;
+  if (G.watch) { draw(); return f?.(); }
+  G.active = 0; $('#info').hidden = true; if (G.players[G.turnOf].human) return pass(`Hand back to ${name(1 - G.turnOf)}`, `${name(G.turnOf)} is ready.`, 'Keep seeking', draw);
+  draw();
+}
+// Is this screen showing the hider their chance to slip away right now?
+const fleeing = () => G.phase === 'seek' && G.r.step === 'slip' && (G.net ? G.me === G.turnOf : G.watch || G.getaway);
 const legal = () => G.phase === 'hide' ? (G.net && G.me !== G.turnOf ? null : new Set(hidingSpots(G.w, G.rules)))
-  : G.phase === 'seek' && !G.watch && G.r.step === 'move' && !G.r.pieces[G.active].moved ? new Set(moves(G.w, G.r, G.r.pieces[G.active]).keys()) : null;
+  : fleeing() ? new Set(slips(G.w, G.r)) : G.phase === 'seek' && !G.watch && G.r.step === 'move' && !G.r.pieces[G.active].moved ? new Set(moves(G.w, G.r, G.r.pieces[G.active]).keys()) : null;
 function pick(i) {
   if (legal()?.has(i)) { if (G.sel === i) return confirmStop(); G.sel = i; draw(); }
   else if (G.phase === 'seek' && !G.watch && !G.auto) { G.marks.has(i) ? G.marks.delete(i) : G.marks.add(i); draw(); }
   about(i);
 }
-function confirmStop(stay) {
+function confirmStop(stay, hidden) {
+  if (fleeing()) { const to = stay ? G.r.hider : G.sel; if (!G.net) return slipAway(to, hidden); G.sel = null; return void Net.send({ t: 'slip', to, hidden }); }
   if (G.net) { const m = G.phase === 'hide' ? { t: 'hide', stop: G.sel } : { t: 'move', i: G.active, to: stay ? G.r.pieces[G.active].at : G.sel }; G.sel = null; return void Net.send(m); }
   if (G.phase === 'hide') return begin(G.sel);
-  const r = G.r, i = G.active; if (!travel(G.w, r, i, stay ? r.pieces[i].at : G.sel)) return;
+  const r = G.r, i = G.active; if (!travel(G.w, r, G.rules, i, stay ? r.pieces[i].at : G.sel)) return;
   G.sel = null; if (r.over) return finish();
-  G.active = r.step === 'move' ? r.pieces.findIndex(p => !p.moved) : 0; draw();
+  if (r.step !== 'slip') return draw();
+  if (!G.players[G.turnOf].human) return slipAway();
+  pass(`Hand over to ${name(G.turnOf)}`, `${name(1 - G.turnOf)}, look away.`, `I'm ${name(G.turnOf)}`, () => { G.getaway = true; draw(); });
 }
 function about(i) { // one line about a stop you tapped
   const s = G.w.st[i], el = $('#info'); el.hidden = false;
@@ -861,14 +918,16 @@ const act = (id, label, cls = '', off = false) => `<button id="${id}" class="${c
 const cardHtml = (id, attr) => { const c = CARDS[id], tag = attr ? 'button' : 'div'; return `<${tag} class="card ${c.kind.toLowerCase()}" ${attr || ''}><b>${c.name}</b><small>${c.text}</small></${tag}>`; };
 const TABS = { Radar: ['Radar', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/>'], Surroundings: ['Place', '<path d="M3 20h18M5 20V9l5-4 5 4v11M15 12h5v8"/>'], Direction: ['Direction', '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'], Transit: ['Line', '<path d="M4 18L10 9h5l5-5"/><circle cx="10" cy="9" r="2"/><circle cx="15" cy="9" r="2"/>'] };
 const who = () => esc(name(G.turnOf)), lastAnswer = () => { const l = G.r.log.filter(x => x.type === 'ask').at(-1); return l && l.turn === G.r.turn ? `<p class="said">${esc(l.name)} <b>${l.answer}</b></p>` : ''; };
+// What the seeker was told at the hider's last chance to move, while it is news.
+const slipNews = () => { const l = G.r.log.at(-1); return l?.type !== 'slip' ? '' : l.line === null ? 'The hider stayed where they are.' : `<b>The hider slipped away${l.line ? ` on the ${esc(l.line)}` : ' and hid the line'}.</b> You can use every question again.`; };
 const headRow = (title, extra = '') => `<div class="head"><h2>${title}</h2>${extra}</div>`;
 function sheet() {
   const { r, w } = G, m = w.map;
   if (G.net && G.phase === 'hide' && G.me !== G.turnOf) return `<h2>${who()} is hiding</h2><p>You start looking as soon as they have picked a stop.</p>${away()}`;
-  if (G.phase === 'hide') return `<h2>${is(G.turnOf, 'Pick a hiding place', who() + ', pick a hiding place')}</h2>${G.sel == null ? '<p>Tap a yellow stop. You stay there until you are found.</p>' : `<div class="end">${act('ok', 'Hide in ' + esc(w.st[G.sel].name), 'go wide')}</div>`}`;
+  if (G.phase === 'hide') return `<h2>${is(G.turnOf, 'Pick a hiding place', who() + ', pick a hiding place')}</h2>${G.sel == null ? `<p>Tap a yellow stop. After every second turn you can slip one leg away.</p>` : `<div class="end">${act('ok', 'Hide in ' + esc(w.st[G.sel].name), 'go wide')}</div>`}`;
   if (G.phase === 'done') {
     const o = r.over, at = esc(w.st[r.hider].name), t = G.turnOf, win = rank(G.results)[0], tie = G.results.some(x => x !== win && x.turn + x.bonus === win.turn + win.bonus);
-    const lead = G.solo && cfg.mode === 'seek' ? `The computer was hiding at ${at}` : `${is(t, 'You were', who() + ' was')} found at ${at} on turn ${o.turn}`;
+    const lead = G.solo && cfg.mode === 'seek' ? `The computer was at ${at}${new Set(r.trail).size > 1 ? `, after hiding at ${esc(w.st[r.trail[0]].name)}` : ''}` : `${is(t, 'You were', who() + ' was')} found at ${at} on turn ${o.turn}`;
     const verdict = G.solo ? (cfg.mode === 'seek' ? `Found on turn ${o.turn}` : `You lasted until turn ${o.turn}`) : !G.last ? `${is(G.net ? G.nextUp : t + 1, 'You hide', esc(name(G.net ? G.nextUp : t + 1)) + ' hides')} next` : `${is(win.i, 'You win', esc(name(win.i)) + ' wins')} the match`;
     return `<h2>${verdict}</h2><p>${lead}.${o.bonus && !G.solo ? ` Bonus turns make it ${o.turn + o.bonus}.` : ''}${G.record ? ' ' + G.record : ''}${G.last && !G.solo && tie ? ' It was a tie on turns, settled by who left more possible stops.' : ''}</p>`
       + (G.solo || G.results.length < 2 ? '' : `<table>${rank(G.results).map((x, i) => `<tr class="${G.last && !i ? 'win' : ''}"><td>${esc(name(x.i))}</td><td>${esc(x.stop)}</td><td>Turn ${x.turn + x.bonus}</td></tr>`).join('')}</table>`)
@@ -883,18 +942,25 @@ function sheet() {
     if (r.step === 'keep') return `<div class="head"><h2>${head('keep one card')}</h2>${lastAnswer()}</div><div class="cards">${r.offer.map((c, k) => cardHtml(c, `data-keep="${k}"`)).join('')}</div>`;
     return `<div class="head"><h2>${head('play a curse?')}</h2>${act('hold', 'Not now', 'plain')}</div><div class="cards">${r.hand.filter((c, k) => playable(r, c) && r.hand.indexOf(c) === k).map(c => cardHtml(c, `data-play="${c}"`)).join('')}</div>`;
   }
+  if (fleeing()) { // the hider's chance to move
+    const line = G.sel == null ? '' : seenOn(w, r, G.sel), left = l => after(w, r, l).length, n = slips(w, r).length;
+    return headRow(`Slip away?<small>at ${esc(w.st[r.hider].name)}</small>`, act('stay', 'Stay', n ? 'plain' : 'go'))
+      + (G.sel == null ? `<p class="hint">${n ? 'Tap a yellow stop to ride one leg, or stay. The seeker sees which line you take, and gets every question back.' : 'The seeker blocks your only way out.'}</p>`
+        : `<div class="end">${act('ok', `Go to ${esc(w.st[G.sel].name)}<small>The seeker sees: ${esc(line)}. ${left(line)} possible stops</small>`, 'go wide')}${r.hand.includes('ghost') ? act('ghost', `Use a Hidden ticket<small>The seeker sees no line. ${left('')} possible stops</small>`, 'pow wide') : ''}</div>`);
+  }
+  if (G.net && r.step === 'slip') return `<h2>${who()} may slip away</h2><p>You will see which line they take, if they move.</p>${away()}`;
   if (G.watch) {
     const l = r.log.at(-1), n = r.cand.length, left = `<p>${n === 1 ? 'Only one possible stop left.' : n + ' possible stops left.'}</p>`;
-    const title = G.q ? esc(G.q.text(w, r.pieces[G.active])) : !l ? 'The seeker is setting off' : l.type === 'ask' ? `${esc(l.name)}: ${l.answer}` : l.type === 'card' ? `You played ${CARDS[l.card].name}` : `The seeker ${l.from === l.to ? 'stays at' : 'goes to'} ${esc(w.st[l.to].name)}`;
+    const title = G.q ? esc(G.q.text(w, r.pieces[G.active])) : !l ? 'The seeker is setting off' : l.type === 'ask' ? `${esc(l.name)}: ${l.answer}` : l.type === 'card' ? `You played ${CARDS[l.card].name}` : l.type === 'slip' ? (l.line === null ? 'You stayed' : 'You slipped away') : `The seeker ${l.from === l.to ? 'stays at' : 'goes to'} ${esc(w.st[l.to].name)}`;
     return `<h2>${title}</h2>${G.q ? `<p>The seeker asks from ${esc(w.st[r.pieces[G.active].at].name)}.</p>` : left}${G.net ? `<p class="hint">The seeker is ${r.step === 'ask' ? 'choosing a question' : 'travelling'}.</p>${away()}` : `<div class="row end">${act('hurry', 'Skip to the result', 'plain', G.hurry)}</div>`}`;
   }
   if (G.net && ['reply', 'keep', 'card'].includes(r.step)) return (r.step === 'reply' ? `<h2>${esc(G.q.text(w, r.pieces[G.active]))}</h2><p>Waiting for ${who()} to answer.</p>` : `<h2>${who()} is choosing a card</h2>${lastAnswer()}`) + away();
   const p = r.pieces[G.active], here = `${r.step === 'ask' ? 'Your question' : 'Your move'}<small>at ${esc(w.st[p.at].name)}</small>`;
   if (r.step === 'ask') {
-    if (!r.pieces.some(x => w.questions.some(q => canAsk(w, r, x, q)))) return `<h2>${w.questions.some(q => usesLeft(r, q) > 0) ? 'No questions this turn' : 'You have used every question'}</h2><p>${r.cand.length === 1 ? 'Only one possible stop is left.' : r.cand.length + ' possible stops are left. Go and look.'}</p><div class="end">${act('skip', 'Go on', 'go wide')}</div>`;
+    if (!r.pieces.some(x => w.questions.some(q => canAsk(w, r, x, q)))) return `<h2>${w.questions.some(q => usesLeft(r, q) > 0) ? 'No questions this turn' : 'You have used every question'}</h2><p>${slipNews()} ${r.cand.length === 1 ? 'Only one possible stop is left.' : r.cand.length + ' possible stops are left. Go and look.'}</p><div class="end">${act('skip', 'Go on', 'go wide')}</div>`;
     const tab = G.tab, list = w.questions.filter(q => q.group === tab && (q.line == null || q.ok(w, p)));
     return headRow(here, act('skip', 'Skip', 'plain')) + `<div class="tabs">${Object.entries(TABS).map(([g, [t, icon]]) => `<button data-tab="${g}" aria-pressed="${tab === g}"${w.questions.some(q => q.group === g && canAsk(w, r, p, q)) ? '' : ' disabled'}><svg viewBox="0 0 24 24">${icon}</svg>${t}</button>`).join('')}</div>`
-      + (!tab ? '<p class="hint">What do you want to ask about?</p>' : `<div class="opts3">${list.map(q => { const ok = canAsk(w, r, p, q); return `<button data-q="${q.id}" aria-pressed="${G.q === q}"${ok ? '' : ' disabled'}>${q.name}${ok || usesLeft(r, q) < 1 || cursed(r, q) ? '' : `<small>${q.why}</small>`}</button>`; }).join('')}</div>`)
+      + (!tab ? `<p class="hint">${slipNews() || 'What do you want to ask about?'}</p>` : `<div class="opts3">${list.map(q => { const ok = canAsk(w, r, p, q); return `<button data-q="${q.id}" aria-pressed="${G.q === q}"${ok ? '' : ' disabled'}>${q.name}${ok || usesLeft(r, q) < 1 || cursed(r, q) ? '' : `<small>${q.why}</small>`}</button>`; }).join('')}</div>`)
       + (G.q ? `<div class="askrow"><p>${esc(G.q.text(w, p))}<small>The hider ${G.q.pay > 1 ? 'draws 2 cards, keeps 1' : 'draws 1 card'}</small></p>${act('ask', 'Ask', 'go')}</div>` : '');
   }
   const how = G.sel == null ? null : moves(w, r, p).get(G.sel), stuck = !moves(w, r, p).size;
@@ -911,7 +977,7 @@ function curses() { // what the seeker is suffering right now
 }
 function open(what) { // everything that is not needed for the current step
   const { r, w } = G, m = w.map, close = act('shut', 'Close', 'wide');
-  const log = () => [...r.log].reverse().map(l => l.type === 'card' ? `<li><span>${l.turn}</span><span class="c">${CARDS[l.card].name}</span></li>` : l.type === 'ask' ? `<li class="big"><span>${l.turn}</span><span>${esc(l.text)}<small>At ${esc(w.st[l.at].name)}</small></span><b>${l.answer}</b></li>` : `<li><span>${l.turn}</span><span>${l.from === l.to ? 'Stayed' : 'Went to ' + esc(w.st[l.to].name)}</span></li>`).join('');
+  const log = () => [...r.log].reverse().map(l => l.type === 'slip' ? `<li><span>${l.turn}</span><span class="c">${l.line === null ? 'The hider stayed' : l.line ? `The hider took the ${esc(l.line)}` : 'The hider slipped away, line hidden'}</span></li>` : l.type === 'card' ? `<li><span>${l.turn}</span><span class="c">${CARDS[l.card].name}</span></li>` : l.type === 'ask' ? `<li class="big"><span>${l.turn}</span><span>${esc(l.text)}<small>At ${esc(w.st[l.at].name)}</small></span><b>${l.answer}</b></li>` : `<li><span>${l.turn}</span><span>${l.from === l.to ? 'Stayed' : 'Went to ' + esc(w.st[l.to].name)}</span></li>`).join('');
   const mine = r && (G.net ? G.me === G.turnOf : G.players[G.turnOf].human);
   $('#drawer').innerHTML = what === 'clues' ? `<h2>Clues and moves</h2><p class="note">Numbers show the turn.</p>${r?.log.length ? `<ul id="log">${log()}</ul>` : '<p>Nothing yet.</p>'}${close}`
     : what === 'cards' ? `<h2>${mine ? is(G.turnOf, 'Your cards', 'Cards held by ' + who()) : 'The hider\'s cards'}</h2>${mine ? (r.hand.length ? `<div class="cards">${r.hand.map(c => cardHtml(c)).join('')}</div>` : '<p>None yet. Each answer earns one.</p>') : `<p>The hider holds ${r.hand.length || 'no'} ${r.hand.length === 1 ? 'card' : 'cards'}. You see a card when it is played.</p>`}${close}`
@@ -929,16 +995,16 @@ function draw() {
   const all = w.st.map(s => s.id), can = legal(), known = G.auto || G.watch;
   const out = G.phase === 'done' ? new Set() : G.phase === 'hide' ? new Set(can ? all.filter(i => !can.has(i)) : []) : known ? new Set(all.filter(i => !r.cand.includes(i))) : G.marks;
   const tokens = r ? r.pieces.map((p, i) => ({ at: p.at, color: RED, big: G.phase === 'seek' })) : [{ at: w.start, color: RED }];
-  if (r && (G.phase === 'done' || G.watch)) tokens.push({ at: r.hider, hider: true });
+  if (r && (G.phase === 'done' || G.watch || fleeing())) tokens.push({ at: r.hider, hider: true });
   if (G.phase === 'hide' && G.sel != null) tokens.push({ at: G.sel, hider: true });
   const q = G.phase === 'seek' ? G.q : null, p = r?.pieces[G.active];
   view.update({ can: G.phase === 'hide' && G.sel != null ? new Set([...can]) : can, out, sel: G.sel, tokens,
-    from: G.phase === 'hide' ? null : can ? p.at : null,
+    from: G.phase === 'hide' || !can ? null : fleeing() ? r.hider : p.at,
     layer: G.phase === 'hide' ? 'terrain' : q?.id === 'density' ? 'density' : q && ['terrain', 'water'].includes(q.id) ? 'terrain' : '',
     ring: q?.km ? { at: p.at, km: q.km } : null, split: q?.id === 'ns' || q?.id === 'ew' ? { at: p.at, axis: q.id } : q?.id === 'thermo' && p.prev != null ? { a: p.prev, b: p.at } : null,
-    trails: G.phase === 'done' ? r.pieces.map((p, i) => ({ color: RED, stops: [w.start, ...r.log.filter(l => l.type === 'move' && l.seeker === i).map(l => l.to)] })) : [] });
+    trails: G.phase === 'done' ? r.pieces.map((p, i) => ({ color: RED, stops: [w.start, ...r.log.filter(l => l.type === 'move' && l.seeker === i).map(l => l.to)] })).concat({ color: '#2c2f38', stops: r.trail }) : [] });
   // Move the map only when the step changes, to what that step is about.
-  const key = [G.turnOf, G.phase, turn, r?.step === 'move' && !G.watch ? 'move' + G.active : 'ask'].join();
+  const key = [G.turnOf, G.phase, turn, r?.step === 'move' && !G.watch ? 'move' + G.active : fleeing() ? 'slip' : 'ask'].join();
   if (key !== G.frame) { G.frame = key; view.held = false; view.frame(G.phase === 'seek' ? [...new Set([...all.filter(i => !out.has(i)), ...tokens.map(t => t.at), ...(can || [])])] : all); }
 }
 $('#game').addEventListener('click', e => {
@@ -959,9 +1025,10 @@ $('#game').addEventListener('click', e => {
     case 'hold': playCard(r, null); return hiderStep();
     case 'ok': return confirmStop();
     case 'stay': return confirmStop(true);
+    case 'ghost': return confirmStop(false, true);
     case 'ask': G.tab = null; if (ask(w, r, G.active, G.q)) hiderTurn(); return;
     case 'skip': G.q = null; G.tab = null; ask(w, r, 0, null); hiderTurn(); return;
-    case 'hurry': G.hurry = true; return ['reply', 'keep', 'card'].includes(r.step) && G.resume ? hiderStep() : draw();
+    case 'hurry': G.hurry = true; return !G.resume ? draw() : r.step === 'slip' ? slipAway() : hiderStep();
     case 'next': G.turnOf++; return startRound();
     case 'again': return startMatch();
     case 'quit': return leave();
