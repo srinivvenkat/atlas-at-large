@@ -58,8 +58,7 @@ function baseSvg(world, id, detail) {
 function linkList(world) {
   const by = new Map(), out = [];
   world.map.lines.forEach(l => l.links.forEach(([a, b]) => { const k = Math.min(a, b) + ',' + Math.max(a, b); if (!by.has(k)) by.set(k, []); if (!by.get(k).some(x => x.color === l.color)) by.get(k).push(l); }));
-  for (const [a, b] of world.map.local) out.push({ a, b, mode: 'local', color: '#16302f', o: 0 });
-  for (const [k, ls] of by) { const [a, b] = k.split(',').map(Number); ls.forEach((l, i) => out.push({ a, b, mode: l.mode, color: l.color, o: (i - (ls.length - 1) / 2) * 3.6 })); }
+  for (const [k, ls] of by) { const [a, b] = k.split(',').map(Number); ls.forEach((l, i) => out.push({ a, b, color: l.color, o: (i - (ls.length - 1) / 2) * 3.6 })); }
   return out;
 }
 function linkPath(world, l) {
@@ -71,8 +70,7 @@ function linesSvg(world, links, strong) {
   let s = '';
   for (const l of links) {
     const d = linkPath(world, l), v = 'vector-effect="non-scaling-stroke"';
-    if (l.mode === 'local') { if (strong) s += `<path d="${d}" stroke="${l.color}" stroke-width="2.6" stroke-dasharray="1 6" ${v}/>`; continue; }
-    s += strong ? `<path d="${d}" stroke="#fff" stroke-width="8" ${v}/><path d="${d}" stroke="${l.color}" stroke-width="5" ${v}/>` + (l.mode === 'fast' ? `<path d="${d}" stroke="#fff" stroke-width="1.6" stroke-dasharray="7 7" ${v}/>` : '') : `<path d="${d}" stroke="${l.color}" stroke-width="2" ${v}/>`;
+    s += strong ? `<path d="${d}" stroke="#fff" stroke-width="8" ${v}/><path d="${d}" stroke="${l.color}" stroke-width="5" ${v}/>` : `<path d="${d}" stroke="${l.color}" stroke-width="2" ${v}/>`;
   }
   return `<g fill="none" stroke-linecap="round">${s}</g>`;
 }

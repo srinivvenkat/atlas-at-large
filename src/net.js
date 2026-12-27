@@ -2,7 +2,7 @@
 // The host's page runs the room (ROOM). The hider's page alone holds the full round and shares only its public part.
 const WEB = '/*WEB*/'; // address of the web version, for invite links made in the app
 const Net = {
-  PREFIX: 'atlas-hunt-', BEAT: 4000, LOST: 13000,
+  PREFIX: 'atlas-at-large-', BEAT: 4000, LOST: 13000,
   store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage is optional */ } return null; },
   token() { if (!this.me) { this.me = this.store('atlas-token'); if (!/^\w{32}$/.test(this.me)) { this.me = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); this.store('atlas-token', this.me); } } return this.me; },
   link(code) { const base = WEB || (!window.AtlasApp && location.protocol.startsWith('http') ? location.origin + location.pathname : '') || ''; return base && `${base}#join=${code}`; },
@@ -84,14 +84,14 @@ const Net = {
     if (!this.live || !m) return;
     if (m.t === 'gone') { const e = String(m.error).slice(0, 120); this.store('atlas-room', null); this.stop(); return this.on.gone(e); }
     if (m.t === 'error') return this.on.error(String(m.error).slice(0, 120));
-    if (m.t === 'do') { if (this.keeper && !this.keeper.r.over) { if (ROOM.play(this.keeper.w, this.keeper.r, this.keeper.rules, false, m.m || {})) this.share(); } return; }
+    if (m.t === 'do') { if (this.keeper && !this.keeper.r.over) { if (ROOM.play(this.keeper.w, this.keeper.r, false, m.m || {})) this.share(); } return; }
     if (m.t !== 'state') return;
     const v = ROOM.cleanView(m); if (!v) return this.on.error('The other device sent something this version cannot read.');
     if (!this.room) this.store('atlas-room', { code: v.code, when: Date.now() });
     this.known = true; this.fails = 0; this.on.link(true);
     if (v.me === v.turnOf && ['hide', 'seek', 'done'].includes(v.phase)) { // I am the hider: my own copy has the secrets
       const w = ROOM.world(v.cfg.map), kept = this.keeper || this.store('atlas-keep');
-      this.keeper = kept && kept.code === v.code && kept.round === v.round ? { ...kept, w, rules: ROOM.rulesOf(v.cfg, v.turns) } : null;
+      this.keeper = kept && kept.code === v.code && kept.round === v.round ? { ...kept, w } : null;
       const again = this.fresh; this.fresh = false;
       if (this.keeper && v.phase !== 'done' && (v.phase === 'hide' || again)) { this.view = v; return this.share(); }
       if (this.keeper) v.r = this.keeper.r;
@@ -101,8 +101,8 @@ const Net = {
   share() { const k = this.keeper; this.store('atlas-keep', { code: k.code, round: k.round, r: k.r }); if (!this.up({ t: 'round', r: ROOM.share(k.r) })) this.fresh = true; },
   send(m) { // one thing this player did
     const v = this.view;
-    if (m.t === 'hide') { const w = ROOM.world(v.cfg.map), rules = ROOM.rulesOf(v.cfg, v.turns); this.keeper = { code: v.code, round: v.round, w, rules, r: newRound(w, rules, m.stop) }; this.share(); return true; }
-    if (['reply', 'keep', 'card'].includes(m.t)) { if (!this.keeper || !ROOM.play(this.keeper.w, this.keeper.r, this.keeper.rules, true, m)) return false; this.share(); return true; }
+    if (m.t === 'hide') { const w = ROOM.world(v.cfg.map); this.keeper = { code: v.code, round: v.round, w, r: newRound(w, RULES, m.stop) }; this.share(); return true; }
+    if (['reply', 'keep', 'card'].includes(m.t)) { if (!this.keeper || !ROOM.play(this.keeper.w, this.keeper.r, true, m)) return false; this.share(); return true; }
     return this.up(m.t === 'ask' || m.t === 'move' ? { t: 'do', m } : m);
   }
 };

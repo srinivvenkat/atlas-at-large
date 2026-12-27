@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' }
+
+def game = new groovy.json.JsonSlurper().parse(file('../../game.json'))
+// Signing details live outside the source: SIGNING_DIR holds release.jks and password.txt.
+def signing = System.getenv('SIGNING_DIR')
+
+android {
+    namespace 'io.github.srinivvenkat.atlasatlarge'
+    compileSdk 36
+    defaultConfig {
+        applicationId game.id
+        minSdk 26
+        targetSdk 36
+        versionCode game.build
+        versionName game.version
+        resValue 'string', 'app_name', game.name
+    }
+    signingConfigs {
+        if (signing) release {
+            storeFile file("$signing/release.jks")
+            storePassword file("$signing/password.txt").text.trim()
+            keyAlias 'game'
+            keyPassword file("$signing/password.txt").text.trim()
+        }
+    }
+    buildTypes { release { if (signing) signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+}

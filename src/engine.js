@@ -1,10 +1,9 @@
 // Rules only: no drawing, no page. Runs in the browser and in Node.
-// Each turn: the team may ask one question, the hider answers and may play one card,
-// then every seeker travels one leg (or stays).
-const RULES = { seekers: 2, tickets: { line: 5, fast: 2 }, minLegs: 2, bonus: true };
+// Each turn: the seeker may ask one question, the hider answers and may play one card,
+// then the seeker travels one leg along any line (or stays). A round lasts until the hider is found.
+// The game has one seeker. The rules here work for several, moving as a team, which sim.cjs can try out.
+const RULES = { seekers: 1, minLegs: 2, bonus: true };
 
-// Turn limits set from simulated games (node sim.cjs); players can change them.
-const turnsFor = (map, seekers) => map.turns + (seekers === 1 ? 2 : seekers === 3 ? -1 : 0);
 // How sloppy the computer seekers are: random noise added to every choice they weigh.
 const SKILL = { sharp: 0.05, relaxed: 2.4 };
 // The hider's deck. n: copies. ban: question group silenced for the next `turns` turns.
@@ -15,18 +14,15 @@ const CARDS = {
   fog: { name: 'Thick fog', kind: 'Curse', n: 2, ban: 'Surroundings', turns: 2, text: 'No terrain, density or water questions for the next two turns.' },
   compass: { name: 'Broken compass', kind: 'Curse', n: 2, ban: 'Direction', turns: 2, text: 'No thermometer or compass questions for the next two turns.' },
   silence: { name: 'Radio silence', kind: 'Curse', n: 1, ban: 'all', turns: 1, text: 'No questions at all next turn.' },
-  strike: { name: 'Rail strike', kind: 'Curse', n: 2, move: true, text: 'This turn, seekers can only make local hops.' },
-  missed: { name: 'Missed connection', kind: 'Curse', n: 2, move: true, target: true, text: 'Pick one seeker. They cannot move this turn.' }
+  missed: { name: 'Missed connection', kind: 'Curse', n: 2, text: 'The seeker cannot move this turn.' }
 };
-const MODES = ['local', 'line', 'fast']; // cheapest first
 
 function buildWorld(map) {
   const st = map.stations.map(([name, x, y, terrain, density], id) => ({ id, name, x, y, terrain, density, lines: [] }));
   const dist = (a, b) => Math.hypot(st[a].x - st[b].x, st[a].y - st[b].y) / map.perKm; // km
-  const links = st.map(() => new Map()); // neighbour id -> Set of modes
-  const join = (a, b, mode) => { for (const [p, q] of [[a, b], [b, a]]) { if (!links[p].has(q)) links[p].set(q, new Set()); links[p].get(q).add(mode); } };
-  map.lines.forEach((l, i) => l.links.forEach(([a, b]) => { join(a, b, l.mode); for (const x of [a, b]) if (!st[x].lines.includes(i)) st[x].lines.push(i); }));
-  map.local.forEach(([a, b]) => join(a, b, 'local'));
+  const links = st.map(() => new Map()); // neighbour id -> names of the lines that go there
+  const join = (a, b, name) => { for (const [p, q] of [[a, b], [b, a]]) { if (!links[p].has(q)) links[p].set(q, new Set()); links[p].get(q).add(name); } };
+  map.lines.forEach(l => l.links.forEach(([a, b]) => { const i = map.lines.findIndex(x => x.name === l.name); join(a, b, l.name); for (const x of [a, b]) if (!st[x].lines.includes(i)) st[x].lines.push(i); }));
   const legs = st.map((_, s) => {
     const d = Array(st.length).fill(Infinity); d[s] = 0;
     for (let q = [s]; q.length;) { const u = q.shift(); for (const v of links[u].keys()) if (d[v] === Infinity) { d[v] = d[u] + 1; q.push(v); } }
@@ -61,9 +57,9 @@ const questionsFor = map => [
     answer: (w, h, p) => w.st[h].y < w.st[p.at].y ? 'North' : 'South' },
   { id: 'ew', group: 'Direction', name: 'East or west', uses: 1, pay: 2, text: () => 'Is the hider east or west of me?',
     answer: (w, h, p) => w.st[h].x < w.st[p.at].x ? 'West' : 'East' },
-  { id: 'line', group: 'Transit', name: 'Same line', uses: 1, pay: 1, text: () => 'Is the hider on a line that also stops here?',
-    ok: (w, p) => w.st[p.at].lines.length > 0, why: 'No line stops here',
-    answer: (w, h, p) => yn(w.st[h].lines.some(l => w.st[p.at].lines.includes(l))) }
+  ...map.lines.flatMap((l, i) => map.lines.findIndex(x => x.name === l.name) < i ? [] : [{ id: 'line' + i, count: 'line', line: i, group: 'Transit', name: l.name, uses: 2, pay: 1, text: () => `Is the hider on the ${l.name}?`,
+    ok: (w, p) => w.st[p.at].lines.includes(i),
+    answer: (w, h) => yn(w.st[h].lines.includes(i)) }])
 ];
 
 const hidingSpots = (w, rules) => w.st.filter(s => w.legs[w.start][s.id] >= rules.minLegs).map(s => s.id);
@@ -75,31 +71,25 @@ function newRound(w, rules, hider, rnd = Math.random) {
   if (!hidingSpots(w, rules).includes(hider)) throw Error('Too close to the start');
   return {
     hider, turn: 1, step: 'ask', pending: null, over: null,
-    deck: shuffled(Object.entries(CARDS).filter(([, c]) => !c.match || rules.bonus).flatMap(([id, c]) => Array(c.n).fill(id)), rnd), hand: [], offer: [], bans: {}, strike: 0,
+    deck: shuffled(Object.entries(CARDS).filter(([, c]) => !c.match || rules.bonus).flatMap(([id, c]) => Array(c.n).fill(id)), rnd), hand: [], offer: [], bans: {}, stuck: 0,
     log: [], used: {}, cand: hidingSpots(w, rules),
-    pieces: Array.from({ length: rules.seekers }, () => ({ at: w.start, prev: null, tickets: { ...rules.tickets }, moved: false, stuck: 0 }))
+    pieces: Array.from({ length: rules.seekers }, () => ({ at: w.start, prev: null, moved: false }))
   };
 }
-// Every stop one leg away, by the cheapest way that is still paid for.
-function moves(w, r, p) {
-  const out = new Map(); if (p.stuck === r.turn) return out;
-  for (const [to, modes] of w.links[p.at]) {
-    const mode = MODES.find(m => modes.has(m) && (m === 'local' || (p.tickets[m] > 0 && r.strike !== r.turn)));
-    if (mode) out.set(to, mode);
-  }
-  return out;
-}
+// Every stop one leg away, with the lines that go there.
+const moves = (w, r, p) => r.stuck === r.turn ? new Map() : w.links[p.at];
+// The line questions share one allowance, so uses are counted under `count`.
 const question = (w, id) => w.questions.find(q => q.id === id);
-const usesLeft = (r, q) => q.uses - (r.used[q.id] || 0);
+const usesLeft = (r, q) => q.uses - (r.used[q.count || q.id] || 0);
 const cursed = (r, q) => Math.max(r.bans[q.group] || 0, r.bans.all || 0) >= r.turn;
 const canAsk = (w, r, p, q) => !r.over && r.step === 'ask' && usesLeft(r, q) > 0 && !cursed(r, q) && (!q.ok || q.ok(w, p));
 
-// q null means the team asks nothing, so the hider earns nothing.
+// q null means the seeker asks nothing, so the hider earns nothing.
 function ask(w, r, i, q) {
   if (r.over || r.step !== 'ask') return false;
   if (!q) { r.step = r.hand.some(c => playable(r, c)) ? 'card' : 'move'; return true; }
   if (!canAsk(w, r, r.pieces[i], q)) return false;
-  r.used[q.id] = (r.used[q.id] || 0) + 1; r.pending = { i, q: q.id }; r.step = 'reply';
+  const k = q.count || q.id; r.used[k] = (r.used[k] || 0) + 1; r.pending = { i, q: q.id }; r.step = 'reply';
   return true;
 }
 // Answers the waiting question, or refuses it with a Veto. Returns the answer.
@@ -121,34 +111,31 @@ function keep(r, k) {
   return true;
 }
 const playable = (r, id) => CARDS[id].kind === 'Curse';
-// id null means hold everything back this turn. target is a seeker, for Missed connection.
-function playCard(r, id, target) {
+// id null means hold everything back this turn.
+function playCard(r, id) {
   if (r.step !== 'card') return false;
   if (id) {
     const c = CARDS[id], k = r.hand.indexOf(id);
-    if (k < 0 || !playable(r, id) || (c.target && !r.pieces[target])) return false;
+    if (k < 0 || !playable(r, id)) return false;
     r.hand.splice(k, 1);
     if (c.ban) r.bans[c.ban] = Math.max(r.bans[c.ban] || 0, r.turn + c.turns);
-    if (id === 'strike') r.strike = r.turn;
-    if (id === 'missed') r.pieces[target].stuck = r.turn;
-    r.log.push({ turn: r.turn, type: 'card', card: id, target: c.target ? target : null });
+    if (id === 'missed') r.stuck = r.turn;
+    r.log.push({ turn: r.turn, type: 'card', card: id });
   }
   r.step = 'move';
   return true;
 }
 // to === the seeker's own stop means stay put.
-function travel(w, r, rules, i, to) {
-  const p = r.pieces[i], stay = to === p.at, mode = stay ? 'stay' : moves(w, r, p).get(to);
-  if (r.over || r.step !== 'move' || p.moved || !mode) return false;
-  if (mode === 'line' || mode === 'fast') p.tickets[mode]--;
-  r.log.push({ turn: r.turn, seeker: i, type: 'move', from: p.at, to, mode });
+function travel(w, r, i, to) {
+  const p = r.pieces[i], stay = to === p.at;
+  if (r.over || r.step !== 'move' || p.moved || !(stay || moves(w, r, p).has(to))) return false;
+  r.log.push({ turn: r.turn, seeker: i, type: 'move', from: p.at, to });
   if (!stay) { p.prev = p.at; p.at = to; }
   p.moved = true;
-  if (to === r.hider) { r.over = { found: true, turn: r.turn, bonus: r.hand.filter(c => c === 'bonus').length, left: r.cand.length }; return true; }
+  if (to === r.hider) { r.over = { turn: r.turn, bonus: r.hand.filter(c => c === 'bonus').length, left: r.cand.length }; return true; }
   r.cand = r.cand.filter(c => c !== to);
   if (r.pieces.every(x => x.moved)) {
-    if (r.turn === rules.turns) r.over = { found: false, turn: rules.turns, bonus: 0, left: r.cand.length };
-    else { r.turn++; r.step = 'ask'; r.pieces.forEach(x => { x.moved = false; }); }
+    r.turn++; r.step = 'ask'; r.pieces.forEach(x => { x.moved = false; });
   }
   return true;
 }
@@ -174,10 +161,18 @@ function chooseQuestion(w, r, rnd = Math.random, noise = SKILL.sharp, weight = 1
 function chooseMove(w, r, i, rnd = Math.random, noise = SKILL.sharp, weight = 1) {
   const p = r.pieces[i], n = r.cand.length, others = r.pieces.filter((_, k) => k !== i).map(x => x.at);
   let best = null;
-  for (const [to, mode] of [[p.at, 'stay'], ...moves(w, r, p)]) {
+  // With no clue to be had this turn, go and look: head for the nearest possible stop, so a search always ends.
+  if (!r.log.some(l => l.turn === r.turn && l.type === 'ask')) {
+    for (const to of moves(w, r, p).keys()) {
+      const v = Math.min(...r.cand.map(c => w.legs[to][c])) + rnd() * Math.min(0.9, noise * 0.3);
+      if (!best || v < best.v) best = { v, to };
+    }
+    return best ? best.to : p.at;
+  }
+  for (const to of [p.at, ...moves(w, r, p).keys()]) {
     const left = r.cand.filter(c => c !== to);
     const own = left.reduce((s, c) => s + w.legs[to][c], 0) / (left.length || 1);
-    const v = left.length / n * (spread(w, left, [...others, to], weight) + 0.2 * own) + (mode === 'fast' ? 0.1 : mode === 'line' ? 0.04 : 0) + rnd() * noise * 0.6;
+    const v = left.length / n * (spread(w, left, [...others, to], weight) + 0.2 * own) + rnd() * noise * 0.6;
     if (!best || v < best.v) best = { v, to };
   }
   return best.to;
@@ -195,19 +190,17 @@ function hiderPlays(w, r, rnd = Math.random) {
     reply(w, r, r.hand.includes('veto') && r.cand.length > 1 && (left / r.cand.length < 0.4 || left <= 2));
   }
   const near = r.pieces.map(p => w.legs[p.at][r.hider]), few = r.cand.length <= 8;
-  const worth = { veto: 5, silence: 4.5, missed: 3.6, strike: 3.4, radar: 3, compass: 3, fog: 3, bonus: 4 };
+  const worth = { veto: 5, silence: 4.5, missed: 3.6, radar: 3, compass: 3, fog: 3, bonus: 4 };
   if (r.step === 'keep') { const v = c => worth[c] - 1.5 * r.hand.filter(x => x === c).length + rnd() * 0.5; keep(r, v(r.offer[0]) >= v(r.offer[1]) ? 0 : 1); }
   if (r.step === 'card') {
-    const reach = i => moves(w, r, r.pieces[i]).get(r.hider), live = g => w.questions.some(q => (g === 'all' || q.group === g) && usesLeft(r, q) > 0) && !(Math.max(r.bans[g] || 0, r.bans.all || 0) > r.turn);
-    const threat = r.pieces.map((_, i) => i).filter(reach);
-    let id = null, target;
-    if (r.hand.includes('missed') && (threat.length === 1 || (few && Math.min(...near) <= 2))) { id = 'missed'; target = threat[0] ?? near.indexOf(Math.min(...near)); }
-    else if (r.hand.includes('strike') && (threat.some(i => reach(i) !== 'local') || (few && Math.min(...near) > 1))) id = 'strike';
+    const threat = r.pieces.some(p => moves(w, r, p).has(r.hider)), live = g => w.questions.some(q => (g === 'all' || q.group === g) && usesLeft(r, q) > 0) && !(Math.max(r.bans[g] || 0, r.bans.all || 0) > r.turn);
+    let id = null;
+    if (r.hand.includes('missed') && (threat || (few && Math.min(...near) <= 2))) id = 'missed';
     else if (r.cand.length > 1) id = ['silence', 'radar', 'compass', 'fog'].find(c => r.hand.includes(c) && live(CARDS[c].ban)) || null;
-    playCard(r, id, target);
+    playCard(r, id);
   }
 }
-// Lasting every turn wins outright; otherwise longest hidden (with bonus turns), then most stops still possible.
-const rank = rs => [...rs].sort((a, b) => (a.found - b.found) || (b.turn + b.bonus) - (a.turn + a.bonus) || b.left - a.left);
+// Longest hidden wins (with bonus turns), then most stops still possible.
+const rank = rs => [...rs].sort((a, b) => (b.turn + b.bonus) - (a.turn + a.bonus) || b.left - a.left);
 
-if (typeof module !== 'undefined') module.exports = { question, RULES, SKILL, turnsFor, MODES, buildWorld, hidingSpots, newRound, CARDS, cursed, reply, keep, playable, playCard, hiderPlays, moves, travel, ask, canAsk, usesLeft, chooseQuestion, chooseMove, chooseHide, rank };
+if (typeof module !== 'undefined') module.exports = { question, RULES, SKILL, buildWorld, hidingSpots, newRound, CARDS, cursed, reply, keep, playable, playCard, hiderPlays, moves, travel, ask, canAsk, usesLeft, chooseQuestion, chooseMove, chooseHide, rank };

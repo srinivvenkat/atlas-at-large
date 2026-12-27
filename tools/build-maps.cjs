@@ -27,13 +27,13 @@ const specs = [];
     // Branch pairs where no through train runs, and a link newer than the source data.
     for (const [l, a, b] of [['District', 'Acton Town', 'Kew Gardens'], ['Northern', "King's Cross St. Pancras", 'Tottenham Court Road'], ['Northern', 'Elephant & Castle', 'Waterloo']]) if (l === name) pairs.delete([at[a].id, at[b].id].sort((x, y) => x - y).join());
     if (name === 'Windrush') pairs.add([at['Highbury & Islington'].id, at['Canada Water'].id].join());
-    if (pairs.size) lines.push({ name: name + ' line', mode: 'line', color, pairs: [...pairs].map(p => p.split(',').map(x => chosen.get(+x))) });
+    if (pairs.size) lines.push({ name: name + ' line', color, pairs: [...pairs].map(p => p.split(',').map(x => chosen.get(+x))) });
   }
-  for (const s of ['Ealing Broadway,Paddington,Tottenham Court Road,Liverpool Street,Canary Wharf', 'Liverpool Street,Stratford']) lines.push({ name: 'Elizabeth line', mode: 'fast', color: '#6950a1', stops: s.split(',') });
-  for (const [n, s] of [['Rail to Richmond', 'Richmond,Waterloo'], ['Rail to Wimbledon', 'Wimbledon,Vauxhall,Waterloo'], ['Rail to Lewisham', "Waterloo,London Bridge,New Cross,Lewisham"], ['Thameslink', "King's Cross,London Bridge,Elephant & Castle,Wimbledon"], ['Rail to Tottenham', 'Liverpool Street,Tottenham Hale']]) lines.push({ name: n, mode: 'fast', color: '#6950a1', stops: s.split(',') });
-  specs.push({ id: 'london', turns: 7, name: 'London', kind: 'City', size: '25 km across', center: [51.503, -0.128], box: [51.408, 51.605, -0.318, 0.052], start: 'Tottenham Court Road',
-    modes: { local: ['Bus', 'any neighbouring stop'], line: ['Tube', 'next stop on a line'], fast: ['Elizabeth line and rail', 'long hops', 'Rail'] }, terrain: { ...T.city, water: 'Thames-side' }, waterWord: 'a Thames-side stop',
-    stations: pick.map(([n, t, d]) => ({ name: show[n] || n, lat: at[n].lat, lon: at[n].lon, terrain: t, density: +d })), lines, radar: [3, 6, 10], allow: [['Canada Water', 'London Bridge']] });
+  for (const s of ['Ealing Broadway,Paddington,Tottenham Court Road,Liverpool Street,Canary Wharf', 'Liverpool Street,Stratford']) lines.push({ name: 'Elizabeth line', color: '#6950a1', stops: s.split(',') });
+  for (const [n, s] of [['Rail to Richmond', 'Richmond,Waterloo'], ['Rail to Wimbledon', 'Wimbledon,Vauxhall,Waterloo'], ['Rail to Lewisham', "Waterloo,London Bridge,New Cross,Lewisham"], ['Thameslink', "King's Cross,London Bridge,Elephant & Castle,Wimbledon"], ['Rail to Tottenham', 'Liverpool Street,Tottenham Hale']]) lines.push({ name: n, color: '#6950a1', stops: s.split(',') });
+  specs.push({ id: 'london', name: 'London', kind: 'City', size: '25 km across', center: [51.503, -0.128], box: [51.408, 51.605, -0.318, 0.052], start: 'Waterloo',
+    terrain: { ...T.city, water: 'Thames-side' }, waterWord: 'a Thames-side stop',
+    stations: pick.map(([n, t, d]) => ({ name: show[n] || n, lat: at[n].lat, lon: at[n].lon, terrain: t, density: +d })), lines, radar: [3, 6, 10] });
 }
 
 /* ---------- New York ---------- */
@@ -48,7 +48,7 @@ const specs = [];
     const h = hit[0]; let lat = h['GTFS Latitude'], lon = h['GTFS Longitude']; if (String(lat).includes(',')) [lat, lon] = lat.split(',');
     return { name, lat: +lat, lon: +lon, terrain, density: +d, routes: complexRoutes[h['Complex ID']] };
   }).filter(Boolean);
-  const L = (route, color, s) => ({ name: route + ' train', route, mode: 'line', color, stops: s.split(',') });
+  const L = (route, color, s) => ({ name: route + ' train', route, color, stops: s.split(',') });
   const lines = [
     L('1', '#d5332a', 'Van Cortlandt Park,Washington Heights,Upper West Side,Times Square,South Ferry'),
     L('2', '#d5332a', 'Wakefield,Bronx Zoo,The Hub,Upper West Side,Times Square,Fulton Street,Atlantic Avenue,Flatbush'),
@@ -68,39 +68,42 @@ const specs = [];
     L('N', '#d9a400', 'Astoria,Queensboro Plaza,Times Square,Union Square,Atlantic Avenue'),
     L('Q', '#d9a400', 'Brighton Beach,Coney Island'),
     L('R', '#d9a400', 'Atlantic Avenue,Sunset Park,Bay Ridge'),
-    { name: 'Staten Island Ferry', mode: 'fast', color: '#0b8a83', stops: ['South Ferry', 'St George'] },
-    { name: 'Rockaway ferry', mode: 'fast', color: '#0b8a83', stops: ['Fulton Street', 'Sunset Park', 'Rockaway Park'] },
-    { name: 'Long Island Rail Road', mode: 'fast', color: '#0b8a83', stops: ['Grand Central', 'Jamaica', 'Far Rockaway'] },
-    { name: 'Long Island Rail Road', mode: 'fast', color: '#0b8a83', stops: ['Atlantic Avenue', 'Jamaica'] },
-    { name: 'Long Island Rail Road', mode: 'fast', color: '#0b8a83', stops: ['Grand Central', 'Mets-Willets Point', 'Flushing'] },
-    { name: 'Metro-North', mode: 'fast', color: '#0b8a83', stops: ['Grand Central', 'Fordham'] }
+    { name: 'Staten Island Ferry', color: '#0b8a83', stops: ['South Ferry', 'St George'] },
+    { name: 'East River ferry', color: '#0b8a83', stops: ['Astoria', 'Williamsburg', 'Fulton Street'] },
+    { name: 'Soundview ferry', color: '#0b8a83', stops: ['Pelham Bay', 'Upper East Side', 'Fulton Street'] },
+    { name: 'South Brooklyn ferry', color: '#0b8a83', stops: ['Bay Ridge', 'Sunset Park', 'Fulton Street'] },
+    { name: 'Rockaway ferry', color: '#0b8a83', stops: ['Fulton Street', 'Sunset Park', 'Rockaway Park'] },
+    { name: 'Long Island Rail Road', color: '#0b8a83', stops: ['Grand Central', 'Jamaica', 'Far Rockaway'] },
+    { name: 'Long Island Rail Road', color: '#0b8a83', stops: ['Atlantic Avenue', 'Jamaica'] },
+    { name: 'Long Island Rail Road', color: '#0b8a83', stops: ['Grand Central', 'Mets-Willets Point', 'Flushing'] },
+    { name: 'Metro-North', color: '#0b8a83', stops: ['Grand Central', 'Fordham', 'Woodlawn'] }
   ];
   for (const l of lines) if (l.route) for (const s of l.stops) { const st = stations.find(x => x.name === s); if (!st || !st.routes.has(l.route)) console.log('  NYC check', l.route, s, st && [...st.routes].join(' ')); }
-  specs.push({ id: 'newyork', turns: 7, name: 'New York', kind: 'City', size: '45 km tall', center: [40.74, -73.93], box: [40.555, 40.925, -74.10, -73.735], start: 'Times Square',
-    modes: { local: ['Bus', 'any neighbouring stop'], line: ['Subway', 'next stop on a line'], fast: ['Ferry and commuter rail', 'long hops', 'Ferry or rail'] }, terrain: { ...T.city, water: 'Harbour or beach' }, waterWord: 'a harbour or beach stop',
-    stations, lines, radar: [5, 10, 16], allow: [['Bay Ridge', 'St George'], ['Harlem', 'Yankee Stadium'], ['Upper East Side', 'The Hub'], ['Broad Channel', 'Howard Beach'], ['Broad Channel', 'Rockaway Park'], ['Queensboro Plaza', 'Grand Central'], ['Williamsburg', 'Union Square'], ['Fulton Street', 'Atlantic Avenue'], ['Inwood', 'Fordham'], ['Pelham Bay', 'Eastchester']] });
+  specs.push({ id: 'newyork', name: 'New York', kind: 'City', size: '45 km tall', center: [40.74, -73.93], box: [40.555, 40.925, -74.10, -73.735], start: 'Times Square',
+    terrain: { ...T.city, water: 'Harbour or beach' }, waterWord: 'a harbour or beach stop',
+    stations, lines, radar: [5, 10, 16] });
 }
 
 /* ---------- Countries ---------- */
 const town = (country, n) => { const [name, alt] = n.split('='); const c = cities.filter(x => x.country === country && (x.name === (alt || name) || x.altName === (alt || name))).sort((a, b) => b.population - a.population)[0]; if (!c) { console.log('  missing town', country, n, cities.filter(x => x.country === country && x.name.startsWith((alt || name).slice(0, 4))).map(x => x.name).slice(0, 8)); return null; } return { name, lat: c.loc.coordinates[1], lon: c.loc.coordinates[0], pop: c.population }; };
 const band = (p, cuts) => 1 + cuts.filter(c => p >= c).length;
 const country = (cc, cuts, text) => text.split(';').flatMap(g => { const [t, l] = g.split(':'); return l.split(',').map(n => { const c = town(cc, n.trim()); return c && { ...c, terrain: t.trim(), density: band(c.pop, cuts) }; }); }).filter(Boolean);
-const ln = (mode, color, rows) => rows.map(r => { const [name, s] = r.split(':'); return { name, mode, color, stops: s.split(',').map(x => x.trim()) }; });
+const ln = (color, rows) => rows.map(r => { const [name, s] = r.split(':'); return { name, color, stops: s.split(',').map(x => x.trim()) }; });
 
-specs.push({ id: 'switzerland', turns: 7, name: 'Switzerland', kind: 'Country', size: '350 km across', center: [46.8, 8.25], box: [45.74, 47.87, 5.85, 10.6], start: 'Bern',
-  modes: { local: ['Postbus or local train', 'any neighbouring town'], line: ['InterCity', 'next stop on a line'], fast: ['Mountain railway', 'scenic routes through the Alps', 'Mountain'] },
-  terrain: { lake: 'Lakeside', plateau: 'Plateau', jura: 'Jura hills', alps: 'Alps' }, waterKey: 'lake', waterWord: 'a lakeside town', radar: [40, 80, 130], hop: 72,
+specs.push({ id: 'switzerland', name: 'Switzerland', kind: 'Country', size: '350 km across', center: [46.8, 8.25], box: [45.74, 47.87, 5.85, 10.6], start: 'Thun',
+    
+  terrain: { lake: 'Lakeside', plateau: 'Plateau', jura: 'Jura hills', alps: 'Alps' }, waterKey: 'lake', waterWord: 'a lakeside town', radar: [40, 80, 130],
   stations: country('CH', [6000, 15000, 32000, 90000], 'lake:Geneva=Genève,Nyon,Lausanne,Montreux,Yverdon=Yverdon-les-Bains,Neuchâtel,Biel=Biel/Bienne,Thun,Interlaken,Zürich,Romanshorn,Rapperswil,Zug,Lucerne=Luzern,Locarno,Lugano;jura:La Chaux-de-Fonds,Delémont;plateau:Fribourg,Bern,Solothurn,Basel,Olten,Aarau,Winterthur,Schaffhausen,St. Gallen=Sankt Gallen,Langenthal,Chiasso;alps:Schwyz,Altdorf,Engelberg,Glarus,Sargans,Chur,Davos,St. Moritz,Scuol,Arosa,Disentis,Andermatt,Airolo,Bellinzona,Brig,Zermatt,Sion=Sitten,Martigny=Martigny-Ville,Gstaad,Grindelwald,Meiringen'),
-  lines: [...ln('line', '#d3202f', ['IC 1:Geneva,Nyon,Lausanne,Fribourg,Bern,Olten,Zürich,Winterthur,St. Gallen', 'IC 5:Lausanne,Yverdon,Neuchâtel,Biel,Solothurn,Olten', 'Rhone line:Lausanne,Montreux,Martigny,Sion,Brig', 'IC 6:Basel,Olten,Bern,Thun,Brig', 'Gotthard line:Zürich,Zug,Schwyz,Altdorf,Bellinzona,Lugano,Chiasso', 'IC 3:Basel,Zürich,Sargans,Chur', 'Jura line:Biel,Delémont,Basel', 'Lucerne line:Olten,Lucerne,Zug', 'Schaffhausen line:Zürich,Schaffhausen', 'Lake Constance line:Winterthur,Romanshorn,St. Gallen', 'Voralpen-Express:Lucerne,Schwyz,Rapperswil,St. Gallen', 'Ticino line:Bellinzona,Locarno', 'Bernese Oberland line:Thun,Interlaken']),
-    ...ln('fast', '#1b6b8f', ['Glacier Express:Zermatt,Brig,Andermatt,Disentis,Chur,St. Moritz', 'GoldenPass:Montreux,Gstaad,Interlaken,Meiringen,Lucerne', 'Engadine line:St. Moritz,Scuol,Davos,Sargans', 'Arosa line:Chur,Arosa', 'Engelberg line:Lucerne,Engelberg', 'Jungfrau line:Interlaken,Grindelwald'])] });
+  lines: [...ln('#d3202f', ['IC 1:Geneva,Nyon,Lausanne,Fribourg,Bern,Olten,Zürich,Winterthur,St. Gallen', 'IC 5:Lausanne,Yverdon,Neuchâtel,Biel,Solothurn,Olten,Aarau,Zürich', 'Aare valley line:Bern,Langenthal,Olten', 'Watch valley line:Neuchâtel,La Chaux-de-Fonds,Biel', 'Treno Gottardo:Altdorf,Airolo,Bellinzona', 'Glarus line:Rapperswil,Glarus', 'Linth line:Zürich,Glarus', 'Rhone line:Lausanne,Montreux,Martigny,Sion,Brig', 'IC 6:Basel,Olten,Bern,Thun,Brig', 'Gotthard line:Zürich,Zug,Schwyz,Altdorf,Bellinzona,Lugano,Chiasso', 'IC 3:Basel,Zürich,Sargans,Chur', 'Jura line:Biel,Delémont,Basel', 'Lucerne line:Olten,Lucerne,Zug', 'Schaffhausen line:Zürich,Schaffhausen', 'Lake Constance line:Winterthur,Romanshorn,St. Gallen', 'Voralpen-Express:Lucerne,Schwyz,Rapperswil,St. Gallen', 'Ticino line:Bellinzona,Locarno', 'Bernese Oberland line:Thun,Interlaken']),
+    ...ln('#1b6b8f', ['Glacier Express:Zermatt,Brig,Andermatt,Disentis,Chur,St. Moritz', 'GoldenPass:Montreux,Gstaad,Interlaken,Meiringen,Lucerne', 'Engadine line:St. Moritz,Scuol,Davos,Sargans', 'Arosa line:Chur,Arosa', 'Engelberg line:Lucerne,Engelberg', 'Centovalli line:Brig,Locarno', 'Jungfrau line:Interlaken,Grindelwald'])] });
 
-specs.push({ id: 'japan', turns: 9, name: 'Japan', kind: 'Country', size: '1,900 km end to end', center: [38.2, 137.5], box: [30.7, 45.9, 128.6, 146.2], start: 'Tokyo',
-  modes: { local: ['Local train, bus or ferry', 'any neighbouring city'], line: ['Limited express', 'next stop on a line'], fast: ['Shinkansen', 'next stop on the bullet train'] },
-  terrain: { city: 'Big city', coast: 'Coast', plain: 'Plain', mountain: 'Mountains', onsen: 'Volcano or hot springs' }, waterKey: 'coast', waterWord: 'a coast stop', radar: [250, 500, 800], hop: 300,
+specs.push({ id: 'japan', name: 'Japan', kind: 'Country', size: '1,900 km end to end', center: [38.2, 137.5], box: [30.7, 45.9, 128.6, 146.2], start: 'Osaka',
+    
+  terrain: { city: 'Big city', coast: 'Coast', plain: 'Plain', mountain: 'Mountains', onsen: 'Volcano or hot springs' }, waterKey: 'coast', waterWord: 'a coast stop', radar: [250, 500, 800],
   stations: country('JP', [60000, 170000, 300000, 600000], 'city:Sapporo,Sendai,Tokyo,Nagoya,Kyoto,Osaka,Hiroshima,Fukuoka;coast:Wakkanai,Kushiro,Hakodate,Aomori,Akita,Niigata,Toyama,Kanazawa,Shizuoka,Ise,Wakayama=Wakayama,Shingu=Shingū,Tottori,Matsue,Shimonoseki,Takamatsu,Tokushima,Kochi=Kochi,Matsuyama,Nagasaki,Miyazaki;plain:Asahikawa,Obihiro,Fukushima,Fukui=Fukui-shi,Okayama;mountain:Morioka,Yamagata,Nikko=Nikkō,Nagano,Matsumoto,Kofu=Kofu,Takayama,Yamaguchi;onsen:Noboribetsu,Beppu,Kumamoto,Kagoshima'),
-  lines: [...ln('fast', '#1457b8', ['Hokkaido and Tohoku Shinkansen:Hakodate,Aomori,Morioka,Sendai,Fukushima,Tokyo', 'Tokaido and Sanyo Shinkansen:Tokyo,Shizuoka,Nagoya,Kyoto,Osaka,Okayama,Hiroshima,Shimonoseki,Fukuoka', 'Kyushu Shinkansen:Fukuoka,Kumamoto,Kagoshima', 'Akita Shinkansen:Morioka,Akita', 'Yamagata Shinkansen:Fukushima,Yamagata', 'Joetsu Shinkansen:Tokyo,Niigata', 'Hokuriku Shinkansen:Tokyo,Nagano,Toyama,Kanazawa,Fukui']),
-    ...ln('line', '#d9541e', ['Soya:Wakkanai,Asahikawa,Sapporo', 'Ozora:Sapporo,Obihiro,Kushiro', 'Hokuto:Sapporo,Noboribetsu,Hakodate', 'Tsugaru:Aomori,Akita', 'Inaho:Akita,Niigata', 'Azusa:Tokyo,Kofu,Matsumoto', 'Shinano:Nagano,Matsumoto,Nagoya', 'Hida:Toyama,Takayama,Nagoya', 'Spacia:Tokyo,Nikko', 'Kintetsu:Nagoya,Ise', 'Nanki:Nagoya,Shingu', 'Kuroshio:Osaka,Wakayama,Shingu', 'Thunderbird:Osaka,Kyoto,Fukui', 'Super Hakuto:Osaka,Tottori', 'Super Oki:Tottori,Matsue,Yamaguchi', 'Yakumo:Okayama,Matsue', 'Nanpu:Okayama,Kochi', 'Shiokaze:Okayama,Matsuyama', 'Marine Liner:Okayama,Takamatsu', 'Uzushio:Takamatsu,Tokushima', 'Sonic:Fukuoka,Beppu', 'Nichirin:Beppu,Miyazaki', 'Kirishima:Miyazaki,Kagoshima', 'Kyushu Odan:Kumamoto,Beppu', 'Nagasaki line:Fukuoka,Nagasaki'])],
-  allow: [['Hakodate', 'Aomori'], ['Matsuyama', 'Hiroshima'], ['Takamatsu', 'Okayama'], ['Tokushima', 'Wakayama'], ['Shimonoseki', 'Fukuoka'], ['Matsuyama', 'Beppu']] });
+  lines: [...ln('#1457b8', ['Hokkaido and Tohoku Shinkansen:Hakodate,Aomori,Morioka,Sendai,Fukushima,Tokyo', 'Tokaido and Sanyo Shinkansen:Tokyo,Shizuoka,Nagoya,Kyoto,Osaka,Okayama,Hiroshima,Shimonoseki,Fukuoka', 'Nozomi:Tokyo,Nagoya,Osaka,Hiroshima,Fukuoka', 'Hayabusa:Tokyo,Sendai,Aomori,Hakodate', 'Kyushu Shinkansen:Fukuoka,Kumamoto,Kagoshima', 'Akita Shinkansen:Morioka,Akita', 'Yamagata Shinkansen:Fukushima,Yamagata', 'Joetsu Shinkansen:Tokyo,Niigata', 'Hokuriku Shinkansen:Tokyo,Nagano,Toyama,Kanazawa,Fukui']),
+    ...ln('#d9541e', ['Soya:Wakkanai,Asahikawa,Sapporo', 'Ozora:Sapporo,Obihiro,Kushiro', 'Hokuto:Sapporo,Noboribetsu,Hakodate', 'Tsugaru:Aomori,Akita', 'Inaho:Akita,Niigata', 'Azusa:Tokyo,Kofu,Matsumoto', 'Shinano:Nagano,Matsumoto,Nagoya', 'Hida:Toyama,Takayama,Nagoya', 'Spacia:Tokyo,Nikko', 'Kintetsu:Nagoya,Ise', 'Nanki:Nagoya,Shingu', 'Kuroshio:Osaka,Wakayama,Shingu', 'Thunderbird:Osaka,Kyoto,Fukui', 'Super Hakuto:Osaka,Tottori', 'Super Oki:Tottori,Matsue,Yamaguchi', 'Yakumo:Okayama,Matsue', 'Nanpu:Okayama,Kochi', 'Shiokaze:Okayama,Matsuyama', 'Marine Liner:Okayama,Takamatsu', 'Uzushio:Takamatsu,Tokushima', 'Sonic:Fukuoka,Beppu', 'Nichirin:Beppu,Miyazaki', 'Kirishima:Miyazaki,Kagoshima', 'Kyushu Odan:Kumamoto,Beppu', 'Nagasaki line:Fukuoka,Nagasaki']),
+    ...ln('#0b8a83', ['Sea of Japan ferry:Niigata,Sapporo', 'Kii Channel ferry:Wakayama,Tokushima', 'Inland Sea ferry:Matsuyama,Hiroshima', 'Beppu ferry:Osaka,Beppu'])] });
 
 /* ---------- Geometry ---------- */
 const rad = Math.PI / 180;
@@ -125,10 +128,10 @@ const inside = (R, x, y) => { let c = false; for (const r of R) for (let i = 0, 
 
 const out = [];
 for (const s of specs) {
-  const P = projector(s), m = { id: s.id, name: s.name, kind: s.kind, size: s.size, width: P.w, height: P.h, perKm: +P.k.toFixed(4), start: s.start, turns: s.turns, modes: s.modes, terrain: s.terrain, waterKey: s.waterKey || 'water', waterWord: s.waterWord, radar: s.radar };
+  const P = projector(s), m = { id: s.id, name: s.name, kind: s.kind, size: s.size, width: P.w, height: P.h, perKm: +P.k.toFixed(4), start: s.start, terrain: s.terrain, waterKey: s.waterKey || 'water', waterWord: s.waterWord, radar: s.radar };
   const st = s.stations.map(x => ({ ...x, xy: P.p(x.lat, x.lon) })), ix = n => { const i = st.findIndex(x => x.name === n); if (i < 0) throw Error(s.id + ' unknown stop ' + n); return i; };
   m.stations = st.map(x => [x.name, +x.xy[0].toFixed(1), +x.xy[1].toFixed(1), x.terrain, x.density]);
-  m.lines = s.lines.map(l => ({ name: l.name, mode: l.mode, color: l.color, links: l.pairs ? l.pairs.map(p => p.map(ix)) : l.stops.slice(1).map((b, i) => [ix(l.stops[i]), ix(b)]) }));
+  m.lines = s.lines.map(l => ({ name: l.name, color: l.color, links: l.pairs ? l.pairs.map(p => p.map(ix)) : l.stops.slice(1).map((b, i) => [ix(l.stops[i]), ix(b)]) }));
   let land = null;
   const NE = load('ne_10m_admin_0_countries.json').features;
   if (s.id === 'newyork') { land = polys(load('nyc.json').features, P, 0.9, 25); m.land = toPath(land); m.around = toPath(polys(NE.filter(f => f.properties.ADM0_A3 === 'USA'), P, 0.6, 5)); }
@@ -138,20 +141,10 @@ for (const s of specs) {
   if (s.id === 'london') {
     land = polys(load('lonb.json').features, P, 0.5, 10); m.land = toPath(land); m.around = ''; // the gap between the boroughs is the Thames
   }
-  // Local hops: neighbouring stops with nothing in between, not across open water unless listed.
-  const D = (a, b) => Math.hypot(st[a].xy[0] - st[b].xy[0], st[a].xy[1] - st[b].xy[1]), allow = new Set((s.allow || []).map(p => p.map(ix).sort((a, b) => a - b).join())), local = [];
-  for (let a = 0; a < st.length; a++) for (let b = a + 1; b < st.length; b++) {
-    const k = a + ',' + b; let ok = allow.has(k);
-    if (!ok && !st.some((c, i) => i !== a && i !== b && D(a, i) ** 2 + D(b, i) ** 2 < D(a, b) ** 2)) {
-      ok = !s.hop || D(a, b) / P.k <= s.hop;
-      if (land) { let wet = 0; for (let t = 0.05; t < 1; t += 0.05) if (!inside(land, st[a].xy[0] + (st[b].xy[0] - st[a].xy[0]) * t, st[a].xy[1] + (st[b].xy[1] - st[a].xy[1]) * t)) wet++; if (wet > (s.id === 'london' ? (Math.max(st[a].xy[0], st[b].xy[0]) > P.p(51.5, -0.07)[0] ? 0 : 9) : 4)) ok = false; }
-    }
-    if (ok) local.push([a, b]);
-  }
-  m.local = local;
+  const D = (a, b) => Math.hypot(st[a].xy[0] - st[b].xy[0], st[a].xy[1] - st[b].xy[1]);
   const tight = []; for (let a = 0; a < st.length; a++) for (let b = a + 1; b < st.length; b++) if (D(a, b) < 36) tight.push(st[a].name + '~' + st[b].name + ' ' + D(a, b).toFixed(0));
   const off = st.filter(x => x.xy[0] < 15 || x.xy[1] < 15 || x.xy[0] > P.w - 15 || x.xy[1] > P.h - 15).map(x => x.name);
-  console.log(s.id, P.w + 'x' + P.h, P.k.toFixed(2) + ' px/km', st.length, 'stops', local.length, 'local', 'tight:', tight.join(', '), 'off:', off.join(','));
+  console.log(s.id, P.w + 'x' + P.h, P.k.toFixed(2) + ' px/km', st.length, 'stops', 'tight:', tight.join(', '), 'off:', off.join(','));
   out.push(m);
 }
 fs.writeFileSync(path.join(__dirname, '../src/maps.js'), '// Generated by tools/build-maps.cjs. Edit that file, not this one.\nconst MAPS = [\n' + out.map(m => JSON.stringify(m)).join(',\n') + '\n];\nif (typeof module !== \'undefined\') module.exports = { MAPS };\n');

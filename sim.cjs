@@ -1,18 +1,31 @@
-// node sim.cjs [noise] [solo] : computer seekers play every hiding stop on every map.
+// node sim.cjs [noise] [games] [map] [start stop, start stop] : the computer hunts for every hiding stop, to see how long
+// rounds last and whether some stops are too good. Give stop names to compare places for the seeker to start.
 const { MAPS } = require('./src/maps.js'), E = require('./src/engine.js');
+const [noise = E.SKILL.sharp, games = 60, id, starts] = process.argv.slice(2);
 let seed = 7; const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-const noise = +(process.argv[2] ?? E.SKILL.sharp), N = 40, LONG = 14; // play past the limit once, then read off every shorter limit
-for (const map of MAPS) {
-  const w = E.buildWorld(map);
-  if (w.legs[0].includes(Infinity)) throw Error(map.id + ' is not connected');
-  for (const seekers of [1, 2, 3]) {
-    const rules = { ...E.RULES, bonus: process.argv[3] !== 'solo', seekers, turns: LONG }, spots = E.hidingSpots(w, rules), hist = Array(LONG + 2).fill(0), per = {}; let asks = 0, cards = 0;
-    for (const h of spots) { per[h] = []; for (let k = 0; k < N; k++) {
-      const r = E.newRound(w, rules, h, rnd);
-      while (!r.over) { const q = E.chooseQuestion(w, r, rnd, noise); E.ask(w, r, q?.i, q?.q); E.hiderPlays(w, r, rnd); if (r.step !== 'move') throw Error('stuck at ' + r.step); if (!r.cand.includes(h)) throw Error('clues ruled out the hider'); for (let i = 0; i < seekers && !r.over; i++) if (!E.travel(w, r, rules, i, E.chooseMove(w, r, i, rnd, noise))) throw Error('illegal move'); }
-      const t = r.over.found ? r.over.turn : LONG + 1; hist[t]++; per[h].push(t); cards += r.log.filter(l => l.type === 'card' || l.answer === 'Vetoed').length; asks += r.log.filter(l => l.type === 'ask').length; } }
-    const tot = spots.length * N, surv = L => Math.round(100 * hist.slice(L + 1).reduce((a, b) => a + b, 0) / tot);
-    const best = spots.map(h => [w.st[h].name, per[h].reduce((a, b) => a + b) / N]).sort((a, b) => b[1] - a[1]);
-    console.log(map.id, seekers + ' seekers', spots.length + ' spots', 'max legs', Math.max(...w.legs[w.start]), 'asks', (asks / tot).toFixed(1), 'cards', (cards / tot).toFixed(1), 'recommended ' + E.turnsFor(map, seekers) + ': ' + surv(E.turnsFor(map, seekers)) + '% survive', 'by limit', [4, 5, 6, 7, 8, 9, 10, 11, 12].map(L => L + ':' + surv(L)).join(' '), '| best', best.slice(0, 4).map(b => b[0] + ' ' + b[1].toFixed(1)).join(', '), '| worst', best.slice(-2).map(b => b[0] + ' ' + b[1].toFixed(1)).join(', '));
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+function link(a, b) { const A = mean(a), B = mean(b); let p = 0, q = 0, r = 0; a.forEach((x, i) => { p += (x - A) * (b[i] - B); q += (x - A) ** 2; r += (b[i] - B) ** 2; }); return (p / Math.sqrt(q * r)).toFixed(2); } // correlation
+for (const map of MAPS.filter(m => !id || m.id === id)) {
+  const base = E.buildWorld(map); if (base.legs[0].includes(Infinity)) throw Error(map.id + ' is not connected');
+  for (const name of starts ? starts.split(',').map(s => s.trim()) : [map.start]) {
+    const w = { ...base, start: base.st.find(s => s.name === name).id }, all = [];
+    const stops = E.hidingSpots(w, E.RULES).map(h => {
+      const t = Array.from({ length: +games }, () => {
+        const r = E.newRound(w, E.RULES, h, rnd);
+        while (!r.over) {
+          if (r.turn > 500) throw Error('a round that never ends');
+          const q = E.chooseQuestion(w, r, rnd, +noise); E.ask(w, r, q?.i, q?.q); E.hiderPlays(w, r, rnd);
+          if (!r.cand.includes(h)) throw Error('clues ruled out the hider');
+          if (!E.travel(w, r, 0, E.chooseMove(w, r, 0, rnd, +noise))) throw Error('illegal move');
+        }
+        return r.over.turn + r.over.bonus;
+      });
+      all.push(...t); return { name: w.st[h].name, legs: w.legs[w.start][h], links: w.links[h].size, density: w.st[h].density, turns: mean(t) };
+    }).sort((a, b) => b.turns - a.turns);
+    all.sort((a, b) => a - b); const by = (k, v) => { const a = stops.filter(s => s[k] === v).map(s => s.turns); return a.length ? mean(a).toFixed(1) : '-'; };
+    console.log(`${map.name} from ${name}: found on turn ${mean(all).toFixed(1)} on average, 95% by turn ${all[all.length * .95 | 0]}, latest ${all.at(-1)}
+  by legs from the start: ${[2, 3, 4, 5, 6, 7].map(v => `${v}: ${by('legs', v)}`).join('  ')}   by density: ${[1, 2, 3, 4, 5].map(v => `${v}: ${by('density', v)}`).join('  ')}
+  lasting longer goes with: distance ${link(stops.map(s => s.legs), stops.map(s => s.turns))}, density ${link(stops.map(s => s.density), stops.map(s => s.turns))}, links ${link(stops.map(s => s.links), stops.map(s => s.turns))}
+  hardest to find: ${stops.slice(0, 6).map(s => `${s.name} ${s.turns.toFixed(1)} (${s.legs} legs, ${s.links} links)`).join(', ')}`);
   }
 }
