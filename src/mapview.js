@@ -118,7 +118,7 @@ class MapView {
     window.addEventListener('pointerup', up, o); window.addEventListener('pointercancel', up, o);
     v.addEventListener('wheel', e => { e.preventDefault(); this.held = true; cancelAnimationFrame(this.glide); this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .004), e.clientX, e.clientY); }, { ...o, passive: false });
     v.addEventListener('keydown', e => { const i = stopOf(e); if (i != null && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.onPick(i); } }, o);
-    this.ro = new ResizeObserver(() => { this.size(); if (this.focus && !this.held) return this.frame(this.focus, true); const c = this.view; c.h = c.w * this.box.height / this.box.width; this.apply(); }); this.ro.observe(this.svg);
+    this.ro = new ResizeObserver(() => { this.size(); if (this.focus && !this.held) return this.frame(this.focus, true); this.reshape(); }); this.ro.observe(this.svg);
   }
   // The stop closest to a tap, leaning towards ones that can be chosen when stops are crowded.
   nearest(cx, cy) {
@@ -131,6 +131,12 @@ class MapView {
   fit() {
     this.size(); const { width: W, height: H } = this.world.map, r = this.box.width / this.box.height, w = Math.max(W + 40, (H + 40) * r);
     this.max = w; this.view = { w, h: w / r, x: (W - w) / 2, y: (H - w / r) / 2 }; this.apply();
+  }
+  // The screen was turned or resized after the person moved the map: keep the same middle and about as much of the map.
+  reshape() {
+    const v = this.view, { width: W, height: H } = this.world.map, r = this.box.width / this.box.height, whole = v.w >= this.max - 1; this.max = Math.max(W + 40, (H + 40) * r);
+    if (whole) return this.fit();
+    const x = v.x + v.w / 2, y = v.y + v.h / 2, w = Math.min(this.max, Math.max(this.max / 7, Math.sqrt(v.w * v.h * r))); this.view = { w, h: w / r, x: x - w / 2, y: y - w / r / 2 }; this.apply();
   }
   // Bring a set of stops into view. Leaves the view alone once the person has moved the map this step.
   frame(ids, now) {
