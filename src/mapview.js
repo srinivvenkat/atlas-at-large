@@ -1,6 +1,6 @@
 // Draws a map and handles pan and zoom. Knows nothing about turns or rules.
 const NS = 'http://www.w3.org/2000/svg';
-const LOOK = { centre: '#f3b088', homes: '#f7e2ac', park: '#a5cf86', water: '#c4e4d4', works: '#cdbccd', city: '#f3a583', coast: '#f5e3b0', plain: '#c9de97', mountain: '#aebf97', onsen: '#e8927f', lake: '#cbe9e2', plateau: '#eedf9f', jura: '#b3d195', alps: '#d5dbe3' };
+const LOOK = { centre: '#f3b088', homes: '#f7e2ac', park: '#a5cf86', water: '#c4e4d4', works: '#cdbccd', city: '#f3a583', coast: '#f5e3b0', plain: '#c9de97', mountain: '#aebf97', onsen: '#e8927f', lake: '#cbe9e2', plateau: '#eedf9f', jura: '#b3d195', desert: '#e9bd77', forest: '#8fbf8c', alps: '#d5dbe3' };
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const seeded = n => () => (n = (n * 16807) % 2147483647) / 2147483647;
 
@@ -24,10 +24,11 @@ const GLYPH = {
   shed: (x, y) => `<path d="M${x} ${y}v-5l3-2v2l3-2v2l3-2v7z" fill="#8a748e"/><path d="M${x + 7} ${y - 6}v-5h2v5z" fill="#69566d"/>`,
   peak: (x, y) => `<path d="M${x - 8} ${y}l8-14 8 14z" fill="#8c99a8"/><path d="M${x} ${y - 14}l8 14h-6z" fill="#66758a"/><path d="M${x - 2.8} ${y - 9}l2.8-5 2.8 5-2-.6-1 1.2-1-1.2z" fill="#fff"/>`,
   hill: (x, y) => `<path d="M${x - 8} ${y}q8-13 16 0z" fill="#7d9c64"/><path d="M${x} ${y - 6.5}q4 0 8 6.5h-6z" fill="#617f50"/>`,
+  dune: (x, y) => `<path d="M${x - 9} ${y}q5-8 10-6t8 6z" fill="#cf9a4c"/><path d="M${x + 1} ${y - 6}q4 1 8 6h-6z" fill="#ad7a35"/>`,
   volcano: (x, y) => `<path d="M${x - 8} ${y}l6-10h4l6 10z" fill="#a5493c"/><path d="M${x + 2} ${y - 10}l6 10h-5z" fill="#7c322c"/><path d="M${x} ${y - 11}q-3-3 0-5t0-4" stroke="#fff" stroke-width="1.6" fill="none"/>`,
   boat: (x, y) => `<path d="M${x - 5} ${y - 2}h10l-2 3h-6z" fill="#2f6f78"/><path d="M${x} ${y - 3}v-7l5 6z" fill="#fff"/>`
 };
-const NATURE = { park: 'tree', plateau: 'tree', plain: 'tree', works: 'shed', alps: 'peak', mountain: 'hill', jura: 'hill', onsen: 'volcano', water: 'boat', coast: 'boat', lake: 'boat' };
+const NATURE = { park: 'tree', plateau: 'tree', plain: 'tree', works: 'shed', alps: 'peak', mountain: 'hill', jura: 'hill', forest: 'tree', desert: 'dune', onsen: 'volcano', water: 'boat', coast: 'boat', lake: 'boat' };
 function inPoly(P, x, y) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; }
 
 function baseSvg(world, id, detail) {

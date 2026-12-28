@@ -60,15 +60,19 @@ Each map's starting stop was chosen by letting the computer hunt for every possi
 | New York | Times Square | turn 10.6 / 8.6 | turn 18 / 14 |
 | Switzerland | Thun | turn 10.9 / 10.1 | turn 19 / 17 |
 | Japan | Osaka | turn 9.7 / 8.2 | turn 16 / 13 |
+| India | Nagpur | turn 11.7 / 10.5 | turn 20 / 17 |
+| Schengen Europe | Prague | turn 12.6 / 10.1 | turn 21 / 17 |
 
-No simulated round went past turn 30. Before the hider could slip away, stops with a single connection were clearly the best. Now a hider there is easily cornered, and distance from the start matters little, though New York still leans towards its edge. Busy central areas remain the easiest for the computer to search. People may find that different.
+Almost no simulated round went past turn 30; the longest took 32, on the Schengen map. Before the hider could slip away, stops with a single connection were clearly the best. Now a hider there is easily cornered, and distance from the start matters little, though New York still leans towards its edge. Busy central areas remain the easiest for the computer to search. People may find that different.
 
 ## Where the maps bend reality
 
-- Each map keeps about 50 stops. Lines run between the stops that are kept, passing through the rest.
+- Each map keeps about 50 stops, and the two big ones, India and Schengen Europe, 75 and 85. Lines run between the stops that are kept, passing through the rest.
 - Terrain is a judgement made for the game. So is density in the cities. In the countries, density comes from town population.
 - A few express trains and ferries skip stops that some real services make.
-- London's tube connections come from an older open dataset, with the Elizabeth line and rail links added by hand. New York, Swiss and Japanese lines were also entered by hand and simplified. New York's subway stops were checked against the MTA's list of routes at each station.
+- London's tube connections come from an older open dataset, with the Elizabeth line and rail links added by hand. Lines on the other maps were also entered by hand and simplified, and some join two services that need a change of train. New York's subway stops were checked against the MTA's list of routes at each station.
+- India's outline is Natural Earth's version of the borders as India draws them. Other countries draw parts of them differently.
+- The Schengen map covers the 29 member countries as of December 2026. Liechtenstein has no stop, because it would sit on top of its neighbours. Iceland is reached by the weekly ferry from Denmark, and Malta by ferry from Sicily.
 
 ## Online play
 
