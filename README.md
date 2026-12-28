@@ -14,7 +14,7 @@ To install it, open that page in Chrome on Android and choose **Install app** fr
 4. **Found.** Stopping at the hider's stop finds them at once.
 5. **Win.** A round lasts until the hider is found. Then the players swap. Whoever lasted longer wins, counting Bonus turn cards still in hand. If that is level, the one who left the seeker with more possible stops wins.
 
-**Travel.** Trains, subways and ferries all work the same way. One leg is one stop to the next along any line. There are no tickets.
+**Travel.** Trains, subways and ferries all work the same way, and so do the roads, flights and ships on the US and World maps. One leg is one stop to the next along any line. There are no tickets.
 
 **Questions.** All are answered from where the seeker stands.
 
@@ -62,17 +62,21 @@ Each map's starting stop was chosen by letting the computer hunt for every possi
 | Japan | Osaka | turn 11.2 / 8.9 | turn 21 / 15 |
 | India | Nagpur | turn 16.4 / 13.2 | turn 30 / 24 |
 | Schengen Europe | Prague | turn 17.0 / 12.9 | turn 29 / 24 |
+| US interstates | Chicago | turn 17.1 / 13.9 | turn 30 / 25 |
+| World | Istanbul | turn 20.5 / 15.4 | turn 37 / 29 |
 
-The longest of more than 40,000 simulated rounds took 64 turns. The hider slips away about once or twice in a round. A full six-sided die, or slipping away every second turn, left the seeker with too little to go on: some of those rounds never ended. How far a stop is from the start now matters little on most maps, though on the Schengen map distant stops still last a little longer. Stops with few connections last longest. People may find that different.
+The longest of more than 60,000 simulated rounds took 77 turns, on the World map. The hider slips away about once or twice in a round. A full six-sided die, or slipping away every second turn, left the seeker with too little to go on: some of those rounds never ended. How far a stop is from the start now matters little on most maps, though on the Schengen, US and World maps distant stops still last a little longer. Stops with few connections last longest. People may find that different.
 
 ## Where the maps bend reality
 
-- Each map keeps about 50 stops, and the two big ones, India and Schengen Europe, 75 and 85. Lines run between the stops that are kept, passing through the rest.
+- Each map keeps about 50 stops, and the four big ones, India, Schengen Europe, US interstates and World, between 72 and 85. Lines run between the stops that are kept, passing through the rest.
 - Terrain is a judgement made for the game. So is density in the cities. In the countries, density comes from town population.
 - A few express trains and ferries skip stops that some real services make.
 - London's tube connections come from an older open dataset, with the Elizabeth line and rail links added by hand. Lines on the other maps were also entered by hand and simplified, and some join two services that need a change of train. New York's subway stops were checked against the MTA's list of routes at each station.
 - India's outline is Natural Earth's version of the borders as India draws them. Other countries draw parts of them differently.
 - The Schengen map covers the 29 member countries as of December 2026. Liechtenstein has no stop, because it would sit on top of its neighbours. Iceland is reached by the weekly ferry from Denmark, and Malta by ferry from Sicily.
+- The US map shows the 48 connected states. Each interstate is one line, some shortened, and a few cities stand in for a nearby junction. I-5 and I-40 meet in Los Angeles, for example.
+- The World map's flights and ships follow well-known corridors, not timetables. Hubs have fewer routes than in real life, so that cities stay several legs apart. Its left and right edges meet: distances run round the globe, and east or west means whichever way is shorter. It shows land without borders.
 
 ## Online play
 

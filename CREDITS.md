@@ -7,13 +7,13 @@ The MIT licence in this repository covers its own code. These parts come from el
 `src/maps.js`, and the pages and app built from it, contain data adapted from:
 
 - **[Natural Earth](https://www.naturalearthdata.com/)**, public domain: country outlines and lakes. India uses the version drawn from India's point of view (`ne_10m_admin_0_countries_ind`).
-- **[GeoNames](https://www.geonames.org/)**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): positions and populations of towns in Switzerland, Japan, India and the Schengen countries, taken from [all-the-cities](https://github.com/zeke/all-the-cities) (MIT). Changed: a selection of towns, projected onto the game's maps, with population turned into a density rating.
+- **[GeoNames](https://www.geonames.org/)**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): positions and populations of towns in Switzerland, Japan, India, the Schengen countries and the United States, taken from [all-the-cities](https://github.com/zeke/all-the-cities) (MIT). Changed: a selection of towns, projected onto the game's maps, with population turned into a density rating.
 - **[tubemaps](https://github.com/nicola/tubemaps)** by Nicola Greco, ISC licence: London stops and connections. Changed: a selection of stops, with some links added.
 - **London borough boundaries** from the [London Datastore](https://data.london.gov.uk/), through [click_that_hood](https://github.com/codeforgermany/click_that_hood) (MIT, © 2013-2021 Code for America), under the [Open Government Licence](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Contains National Statistics data © Crown copyright and database right 2012. Contains Ordnance Survey data © Crown copyright and database right 2012.
 - **Metropolitan Transportation Authority**: New York subway stops and their positions, through [mta-subway-stations](https://www.npmjs.com/package/mta-subway-stations) (MIT). The MTA does not endorse this game.
 - **New York City Department of City Planning**: borough shapes, through [nyc-maps](https://github.com/dwillis/nyc-maps). Changed: simplified. The City makes no representation as to the accuracy of the information.
 
-Lines in New York, Switzerland, Japan, India and Schengen Europe were entered by hand and simplified. Terrain is a judgement made for the game.
+The World map's stops and all lines outside London were entered by hand and simplified. Terrain is a judgement made for the game.
 
 ISC licence, for tubemaps:
 

@@ -133,7 +133,9 @@ function about(i) { // one line about a stop you tapped
 
 /* one step at a time */
 const act = (id, label, cls = '', off = false) => `<button id="${id}" class="${cls}"${off ? ' disabled' : ''}>${label}</button>`;
-const cardHtml = (id, attr) => { const c = CARDS[id], tag = attr ? 'button' : 'div'; return `<${tag} class="card ${c.kind.toLowerCase()}" ${attr || ''}><b>${c.name}</b><small>${c.text}</small></${tag}>`; };
+const cardOf = id => ({ ...CARDS[id], ...G.w.map.words?.cards?.[id] }); // some maps rename a card
+const tabName = g => g === 'Transit' && G.w.map.words?.line || TABS[g][0];
+const cardHtml = (id, attr) => { const c = cardOf(id), tag = attr ? 'button' : 'div'; return `<${tag} class="card ${c.kind.toLowerCase()}" ${attr || ''}><b>${c.name}</b><small>${c.text}</small></${tag}>`; };
 const TABS = { Radar: ['Radar', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/>'], Surroundings: ['Place', '<path d="M3 20h18M5 20V9l5-4 5 4v11M15 12h5v8"/>'], Direction: ['Direction', '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'], Transit: ['Line', '<path d="M4 18L10 9h5l5-5"/><circle cx="10" cy="9" r="2"/><circle cx="15" cy="9" r="2"/>'] };
 const who = () => esc(name(G.turnOf)), lastAnswer = () => { const l = G.r.log.filter(x => x.type === 'ask').at(-1); return l && l.turn === G.r.turn ? `<p class="said">${esc(l.name)} <b>${l.answer}</b></p>` : ''; };
 // What the seeker was told at the hider's last chance to move, while it is news.
@@ -169,12 +171,12 @@ function sheet() {
     const dir = G.sel == null ? '' : heading(w, r.hider, G.sel), left = d => after(w, r, d).length, n = slips(w, r).length, far = legsOf(r.roll);
     return headRow(`Slip away?<small>at ${esc(w.st[r.hider].name)}</small>`, act('stay', 'Stay', n ? 'plain' : 'go'))
       + (G.sel == null ? (n ? `<div class="roll">${dieFace(r.roll)}<p><b>Up to ${far} ${far === 1 ? 'leg' : 'legs'}</b><small>Half your roll, rounded up. The seeker never sees it.</small></p></div><p class="hint">Tap a yellow stop to go there, or stay. The seeker learns only the direction.</p>` : '<p class="hint">The seeker blocks your only way out.</p>')
-        : `<div class="end">${act('ok', `Go to ${esc(w.st[G.sel].name)}<small>The seeker learns: ${COMPASS[dir]}. ${left(dir)} possible stops</small>`, 'go wide')}${r.hand.includes('ghost') ? act('ghost', `Use a Hidden ticket<small>The seeker learns no direction. ${left('')} possible stops</small>`, 'pow wide') : ''}</div>`);
+        : `<div class="end">${act('ok', `Go to ${esc(w.st[G.sel].name)}<small>The seeker learns: ${COMPASS[dir]}. ${left(dir)} possible stops</small>`, 'go wide')}${r.hand.includes('ghost') ? act('ghost', `${r.hand.includes('ghost') && cardOf('ghost').name !== CARDS.ghost.name ? 'Take the ' + cardOf('ghost').name.toLowerCase() : 'Use a Hidden ticket'}<small>The seeker learns no direction. ${left('')} possible stops</small>`, 'pow wide') : ''}</div>`);
   }
   if (G.net && r.step === 'slip') return `<h2>${who()} may slip away</h2><p>You will learn which direction they go, if they move.</p>${away()}`;
   if (G.watch) {
     const l = r.log.at(-1), n = r.cand.length, left = `<p>${n === 1 ? 'Only one possible stop left.' : n + ' possible stops left.'}</p>`;
-    const title = G.q ? esc(G.q.text(w, r.pieces[G.active])) : !l ? 'The seeker is setting off' : l.type === 'ask' ? `${esc(l.name)}: ${l.answer}` : l.type === 'card' ? `You played ${CARDS[l.card].name}` : l.type === 'slip' ? (l.dir === null ? 'You stayed' : 'You slipped away') : `The seeker ${l.from === l.to ? 'stays at' : 'goes to'} ${esc(w.st[l.to].name)}`;
+    const title = G.q ? esc(G.q.text(w, r.pieces[G.active])) : !l ? 'The seeker is setting off' : l.type === 'ask' ? `${esc(l.name)}: ${l.answer}` : l.type === 'card' ? `You played ${cardOf(l.card).name}` : l.type === 'slip' ? (l.dir === null ? 'You stayed' : 'You slipped away') : `The seeker ${l.from === l.to ? 'stays at' : 'goes to'} ${esc(w.st[l.to].name)}`;
     return `<h2>${title}</h2>${G.q ? `<p>The seeker asks from ${esc(w.st[r.pieces[G.active].at].name)}.</p>` : left}${G.net ? `<p class="hint">The seeker is ${r.step === 'ask' ? 'choosing a question' : 'travelling'}.</p>${away()}` : `<div class="row end">${act('hurry', 'Skip to the result', 'plain', G.hurry)}</div>`}`;
   }
   if (G.net && ['reply', 'keep', 'card'].includes(r.step)) return (r.step === 'reply' ? `<h2>${esc(G.q.text(w, r.pieces[G.active]))}</h2><p>Waiting for ${who()} to answer.</p>` : `<h2>${who()} is choosing a card</h2>${lastAnswer()}`) + away();
@@ -182,7 +184,7 @@ function sheet() {
   if (r.step === 'ask') {
     if (!r.pieces.some(x => w.questions.some(q => canAsk(w, r, x, q)))) return `<h2>${w.questions.some(q => spare(r, q)) ? 'No questions this turn' : 'You have used every question'}</h2><p>${slipNews()} ${r.cand.length === 1 ? 'Only one possible stop is left.' : r.cand.length + ' possible stops are left. Go and look.'}</p><div class="end">${act('skip', 'Go on', 'go wide')}</div>`;
     const tab = G.tab, list = w.questions.filter(q => q.group === tab && (q.line == null || q.ok(w, p)));
-    return headRow(here, act('skip', 'Skip', 'plain')) + `<div class="tabs">${Object.entries(TABS).map(([g, [t, icon]]) => `<button data-tab="${g}" aria-pressed="${tab === g}"${w.questions.some(q => q.group === g && canAsk(w, r, p, q)) ? '' : ' disabled'}><svg viewBox="0 0 24 24">${icon}</svg>${t}</button>`).join('')}</div>`
+    return headRow(here, act('skip', 'Skip', 'plain')) + `<div class="tabs">${Object.entries(TABS).map(([g, [, icon]]) => `<button data-tab="${g}" aria-pressed="${tab === g}"${w.questions.some(q => q.group === g && canAsk(w, r, p, q)) ? '' : ' disabled'}><svg viewBox="0 0 24 24">${icon}</svg>${tabName(g)}</button>`).join('')}</div>`
       + (!tab ? `<p class="hint">${slipNews() || 'What do you want to ask about?'} ${repeats()}</p>` : `<div class="opts3${list.length > 6 ? ' many lots' : list.length > 4 ? ' many' : ''}">${list.map(q => { const ok = canAsk(w, r, p, q); return `<button data-q="${q.id}" aria-pressed="${G.q === q}"${ok ? '' : ' disabled'}>${q.line == null ? '' : `<i style="background:${w.map.lines[q.line].color}"></i>`}${q.name.replace(list.length > 4 ? / (line|Express)$/ : / line$/, '')}${ok ? (usesLeft(r, q) < 1 ? '<small>Repeat</small>' : '') : !spare(r, q) || cursed(r, q) || !q.why ? '' : `<small>${q.why}</small>`}</button>`; }).join('')}</div>`)
       + (G.q ? `<div class="askrow"><p>${esc(G.q.text(w, p))}<small>The hider ${G.q.pay > 1 ? 'draws 2 cards, keeps 1' : 'draws 1 card'}</small></p>${act('ask', 'Ask', 'go')}</div>` : '');
   }
@@ -194,17 +196,17 @@ const away = () => { const off = G.players.filter(p => !p.online).map(p => esc(p
 function curses() { // what the seeker is suffering right now
   const r = G.r, out = [];
   if (!r || G.phase !== 'seek') return '';
-  for (const [g, until] of Object.entries(r.bans)) { const last = until; if (last > r.turn || (last === r.turn && r.step === 'ask')) out.push(`${g === 'all' ? 'No questions' : `No ${TABS[g][0].toLowerCase()} questions`} ${last > r.turn ? 'until turn ' + (last + 1) : 'this turn'}`); }
+  for (const [g, until] of Object.entries(r.bans)) { const last = until; if (last > r.turn || (last === r.turn && r.step === 'ask')) out.push(`${g === 'all' ? 'No questions' : `No ${tabName(g).toLowerCase()} questions`} ${last > r.turn ? 'until turn ' + (last + 1) : 'this turn'}`); }
   if (r.stuck === r.turn) out.push('The seeker cannot move this turn');
   return out.map(t => `<p>${t}</p>`).join('');
 }
 function open(what) { // everything that is not needed for the current step
   const { r, w } = G, m = w.map, close = act('shut', 'Close', 'wide');
-  const log = () => [...r.log].reverse().map(l => l.type === 'slip' ? `<li><span>${l.turn}</span><span class="c">${l.dir === null ? 'The hider stayed' : l.dir ? `The hider went ${COMPASS[l.dir]}` : 'The hider slipped away, direction hidden'}</span></li>` : l.type === 'card' ? `<li><span>${l.turn}</span><span class="c">${CARDS[l.card].name}</span></li>` : l.type === 'ask' ? `<li class="big"><span>${l.turn}</span><span>${esc(l.text)}<small>At ${esc(w.st[l.at].name)}</small></span><b>${l.answer}</b></li>` : `<li><span>${l.turn}</span><span>${l.from === l.to ? 'Stayed' : 'Went to ' + esc(w.st[l.to].name)}</span></li>`).join('');
+  const log = () => [...r.log].reverse().map(l => l.type === 'slip' ? `<li><span>${l.turn}</span><span class="c">${l.dir === null ? 'The hider stayed' : l.dir ? `The hider went ${COMPASS[l.dir]}` : 'The hider slipped away, direction hidden'}</span></li>` : l.type === 'card' ? `<li><span>${l.turn}</span><span class="c">${cardOf(l.card).name}</span></li>` : l.type === 'ask' ? `<li class="big"><span>${l.turn}</span><span>${esc(l.text)}<small>At ${esc(w.st[l.at].name)}</small></span><b>${l.answer}</b></li>` : `<li><span>${l.turn}</span><span>${l.from === l.to ? 'Stayed' : 'Went to ' + esc(w.st[l.to].name)}</span></li>`).join('');
   const mine = r && (G.net ? G.me === G.turnOf : G.players[G.turnOf].human);
   $('#drawer').innerHTML = what === 'clues' ? `<h2>Clues and moves</h2><p class="note">Numbers show the turn.</p>${r?.log.length ? `<ul id="log">${log()}</ul>` : '<p>Nothing yet.</p>'}${close}`
     : what === 'cards' ? `<h2>${mine ? is(G.turnOf, 'Your cards', 'Cards held by ' + who()) : 'The hider\'s cards'}</h2>${mine ? (r.hand.length ? `<div class="cards">${r.hand.map(c => cardHtml(c)).join('')}</div>` : '<p>None yet. Each answer earns one.</p>') : `<p>The hider holds ${r.hand.length || 'no'} ${r.hand.length === 1 ? 'card' : 'cards'}. You see a card when it is played.</p>`}${close}`
-    : `<h2>${esc(m.name)}</h2><div class="key">${Object.entries(m.terrain).map(([k, t]) => `<span><i style="background:${LOOK[k]}"></i>${esc(t)}</span>`).join('')}</div>${G.phase === 'seek' && !G.watch ? `<label class="check"><input type="checkbox" id="auto"${G.auto ? ' checked' : ''}>Fade ruled-out stops for me</label>${G.auto ? '' : '<p class="note">Tap any stop on the map to fade it yourself.</p>'}` : ''}<div class="row"><button data-rules>How to play</button>${act('quit', 'Leave the game')}</div>${close}`;
+    : `<h2>${esc(m.name)}</h2>${m.words?.net ? `<p class="note">${m.words.net}</p>` : ''}<div class="key">${Object.entries(m.terrain).map(([k, t]) => `<span><i style="background:${LOOK[k]}"></i>${esc(t)}</span>`).join('')}</div>${G.phase === 'seek' && !G.watch ? `<label class="check"><input type="checkbox" id="auto"${G.auto ? ' checked' : ''}>Fade ruled-out stops for me</label>${G.auto ? '' : '<p class="note">Tap any stop on the map to fade it yourself.</p>'}` : ''}<div class="row"><button data-rules>How to play</button>${act('quit', 'Leave the game')}</div>${close}`;
   const d = $('#drawer'); if (!d.open) d.showModal();
 }
 // The time to beat: the first hider's in a match, or your own best on this map when playing alone.
@@ -224,7 +226,9 @@ function draw() {
   view.update({ can: G.phase === 'hide' && G.sel != null ? new Set([...can]) : can, out, sel: G.sel, tokens,
     from: G.phase === 'hide' || !can ? null : fleeing() ? r.hider : p.at,
     layer: G.phase === 'hide' ? 'terrain' : q?.id === 'density' ? 'density' : q && ['terrain', 'water'].includes(q.id) ? 'terrain' : '',
-    line: q?.line ?? null, ring: q?.km ? { at: p.at, km: q.km } : null, split: q?.id === 'ns' || q?.id === 'ew' ? { at: p.at, axis: q.id } : q?.id === 'thermo' && p.prev != null ? { a: p.prev, b: p.at } : null,
+    // On a globe a radar range is no circle and "nearer" has no straight edge, so light up the stops instead.
+    glow: m.places && (q?.km || (q?.id === 'thermo' && p.prev != null)) ? new Set(all.filter(i => ['Yes', 'Warmer'].includes(q.answer(w, i, p)))) : null,
+    line: q?.line ?? null, ring: q?.km && !m.places ? { at: p.at, km: q.km } : null, split: q?.id === 'ns' || q?.id === 'ew' ? { at: p.at, axis: q.id } : q?.id === 'thermo' && !m.places && p.prev != null ? { a: p.prev, b: p.at } : null,
     trails: G.phase === 'done' ? r.pieces.map((p, i) => ({ color: RED, stops: [w.start, ...r.log.filter(l => l.type === 'move' && l.seeker === i).map(l => l.to)] })).concat({ color: '#2c2f38', stops: r.trail }) : [] });
   // Move the map only when the step changes, to what that step is about.
   const key = [G.turnOf, G.phase, turn, r?.step === 'move' && !G.watch ? 'move' + G.active : fleeing() ? 'slip' : 'ask'].join();

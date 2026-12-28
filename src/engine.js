@@ -21,7 +21,12 @@ const CARDS = {
 
 function buildWorld(map) {
   const st = map.stations.map(([name, x, y, terrain, density], id) => ({ id, name, x, y, terrain, density, lines: [] }));
-  const dist = (a, b) => Math.hypot(st[a].x - st[b].x, st[a].y - st[b].y) / map.perKm; // km
+  // places: latitude and longitude of each stop, on a map of the whole world. Its left and right edges meet, so distances
+  // follow the globe, and east is whichever way round is shorter.
+  const flat = (a, b) => Math.hypot(st[a].x - st[b].x, st[a].y - st[b].y) / map.perKm, rad = Math.PI / 180;
+  const round = (a, b) => { const [p, q] = map.places[a], [s, t] = map.places[b], h = Math.sin((s - p) * rad / 2) ** 2 + Math.cos(p * rad) * Math.cos(s * rad) * Math.sin((t - q) * rad / 2) ** 2; return 12742 * Math.asin(Math.min(1, Math.sqrt(h))); };
+  const dist = map.places ? round : flat; // km
+  const east = (a, b) => { const d = st[b].x - st[a].x, W = map.width; return !map.places ? d : d > W / 2 ? d - W : d < -W / 2 ? d + W : d; }; // how far b is to the right of a
   const links = st.map(() => new Map()); // neighbour id -> names of the lines that go there
   const join = (a, b, name) => { for (const [p, q] of [[a, b], [b, a]]) { if (!links[p].has(q)) links[p].set(q, new Set()); links[p].get(q).add(name); } };
   map.lines.forEach(l => l.links.forEach(([a, b]) => { const i = map.lines.findIndex(x => x.name === l.name); join(a, b, l.name); for (const x of [a, b]) if (!st[x].lines.includes(i)) st[x].lines.push(i); }));
@@ -32,7 +37,7 @@ function buildWorld(map) {
   });
   const wet = st.filter(s => s.terrain === map.waterKey).map(s => s.id);
   const toWater = st.map(s => Math.min(...wet.map(c => dist(s.id, c))));
-  return { map, st, dist, links, legs, toWater, questions: questionsFor(map), start: st.find(s => s.name === map.start).id };
+  return { map, st, dist, east, links, legs, toWater, questions: questionsFor(map), start: st.find(s => s.name === map.start).id };
 }
 
 const yn = b => b ? 'Yes' : 'No';
@@ -57,9 +62,9 @@ const questionsFor = map => [
     answer: (w, h, p) => w.dist(h, p.at) < w.dist(h, p.prev) ? 'Warmer' : 'Colder' },
   { id: 'ns', group: 'Direction', name: 'North or south', uses: 1, pay: 2, text: () => 'Is the hider north or south of me?',
     answer: (w, h, p) => w.st[h].y < w.st[p.at].y ? 'North' : 'South' },
-  { id: 'ew', group: 'Direction', name: 'East or west', uses: 1, pay: 2, text: () => 'Is the hider east or west of me?',
-    answer: (w, h, p) => w.st[h].x < w.st[p.at].x ? 'West' : 'East' },
-  ...map.lines.flatMap((l, i) => map.lines.findIndex(x => x.name === l.name) < i ? [] : [{ id: 'line' + i, count: 'line', line: i, group: 'Transit', name: l.name, uses: 2, pay: 1, text: () => `Is the hider on the ${l.name}?`,
+  { id: 'ew', group: 'Direction', name: 'East or west', uses: 1, pay: 2, text: () => `Is the hider east or west of me${map.places ? ', whichever way round is shorter' : ''}?`,
+    answer: (w, h, p) => w.east(p.at, h) < 0 ? 'West' : 'East' },
+  ...map.lines.flatMap((l, i) => map.lines.findIndex(x => x.name === l.name) < i ? [] : [{ id: 'line' + i, count: 'line', line: i, group: 'Transit', name: l.name, uses: 2, pay: 1, text: () => `Is the hider on ${/^I-\d/.test(l.name) ? '' : 'the '}${l.name}?`,
     ok: (w, p) => w.st[p.at].lines.includes(i),
     answer: (w, h) => yn(w.st[h].lines.includes(i)) }])
 ];
@@ -149,7 +154,7 @@ function travel(w, r, rules, i, to, rnd = Math.random) {
 // they may ride at most: on any lines, but not through a seeker's stop.
 // The seeker learns the compass direction from the old stop to the new one, and never the roll.
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-const heading = (w, a, b) => DIRS[Math.round(Math.atan2(w.st[b].x - w.st[a].x, w.st[a].y - w.st[b].y) / (Math.PI / 4) + 8) % 8];
+const heading = (w, a, b) => DIRS[Math.round(Math.atan2(w.east(a, b), w.st[a].y - w.st[b].y) / (Math.PI / 4) + 8) % 8];
 function reach(w, r, from, legs) {
   const seen = new Set([from, ...r.pieces.map(p => p.at)]), out = [];
   for (let ring = [from]; legs-- > 0;) { const next = []; for (const u of ring) for (const v of w.links[u].keys()) if (!seen.has(v)) { seen.add(v); next.push(v); } out.push(...next); ring = next; }

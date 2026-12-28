@@ -1,14 +1,14 @@
 // Draws a map and handles pan and zoom. Knows nothing about turns or rules.
 const NS = 'http://www.w3.org/2000/svg';
-const LOOK = { centre: '#f3b088', homes: '#f7e2ac', park: '#a5cf86', water: '#c4e4d4', works: '#cdbccd', city: '#f3a583', coast: '#f5e3b0', plain: '#c9de97', mountain: '#aebf97', onsen: '#e8927f', lake: '#cbe9e2', plateau: '#eedf9f', jura: '#b3d195', desert: '#e9bd77', forest: '#8fbf8c', alps: '#d5dbe3' };
+const LOOK = { centre: '#f3b088', homes: '#f7e2ac', park: '#a5cf86', water: '#c4e4d4', works: '#cdbccd', city: '#f3a583', coast: '#f5e3b0', plain: '#c9de97', mountain: '#aebf97', onsen: '#e8927f', lake: '#cbe9e2', plateau: '#eedf9f', jura: '#b3d195', island: '#f0c987', polar: '#e6eef2', desert: '#e9bd77', forest: '#8fbf8c', alps: '#d5dbe3' };
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const seeded = n => () => (n = (n * 16807) % 2147483647) / 2147483647;
 
 function cellsOf(world) { // the area nearest each stop
-  const { width: W, height: H } = world.map, m = 1500;
+  const { width: W, height: H } = world.map, m = 1500, all = world.map.places ? [-W, 0, W].flatMap(d => world.st.map(s => d ? { x: s.x + d, y: s.y } : s)) : world.st;
   return world.st.map(s => {
     let P = [[-m, -m], [W + m, -m], [W + m, H + m], [-m, H + m]];
-    for (const o of world.st) if (o !== s) {
+    for (const o of all) if (o !== s) {
       const nx = o.x - s.x, ny = o.y - s.y, c = (o.x * o.x + o.y * o.y - s.x * s.x - s.y * s.y) / 2, f = p => p[0] * nx + p[1] * ny - c, out = [];
       P.forEach((b, i) => { const a = P[(i || P.length) - 1], fa = f(a), fb = f(b); if ((fa <= 0) !== (fb <= 0)) { const t = fa / (fa - fb); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } if (fb <= 0) out.push(b); });
       P = out;
@@ -28,7 +28,7 @@ const GLYPH = {
   volcano: (x, y) => `<path d="M${x - 8} ${y}l6-10h4l6 10z" fill="#a5493c"/><path d="M${x + 2} ${y - 10}l6 10h-5z" fill="#7c322c"/><path d="M${x} ${y - 11}q-3-3 0-5t0-4" stroke="#fff" stroke-width="1.6" fill="none"/>`,
   boat: (x, y) => `<path d="M${x - 5} ${y - 2}h10l-2 3h-6z" fill="#2f6f78"/><path d="M${x} ${y - 3}v-7l5 6z" fill="#fff"/>`
 };
-const NATURE = { park: 'tree', plateau: 'tree', plain: 'tree', works: 'shed', alps: 'peak', mountain: 'hill', jura: 'hill', forest: 'tree', desert: 'dune', onsen: 'volcano', water: 'boat', coast: 'boat', lake: 'boat' };
+const NATURE = { park: 'tree', plateau: 'tree', plain: 'tree', works: 'shed', alps: 'peak', mountain: 'hill', jura: 'hill', forest: 'tree', island: 'boat', polar: 'peak', desert: 'dune', onsen: 'volcano', water: 'boat', coast: 'boat', lake: 'boat' };
 function inPoly(P, x, y) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; }
 
 function baseSvg(world, id, detail) {
@@ -68,8 +68,15 @@ function lineOf(world, i) {
   return { color: own[0].color, stops: new Set(own.flatMap(l => l.links.flat())), links: world.links2.filter(l => track.has([l.a, l.b, l.color].join())) };
 }
 function linkPath(world, l) {
-  const a = world.st[l.a], b = world.st[l.b], L = Math.hypot(b.x - a.x, b.y - a.y), x = -(b.y - a.y) / L * l.o, y = (b.x - a.x) / L * l.o;
-  return `M${(a.x + x).toFixed(1)} ${(a.y + y).toFixed(1)}L${(b.x + x).toFixed(1)} ${(b.y + y).toFixed(1)}`;
+  const a = world.st[l.a], b = world.st[l.b], dx = world.east(l.a, l.b), dy = b.y - a.y, L = Math.hypot(dx, dy), x = -dy / L * l.o, y = dx / L * l.o;
+  return hop(world, a, b, dx, x, y);
+}
+// From a to b. On the world map, a link may leave over one edge and come back over the other.
+function hop(world, a, b, dx, x = 0, y = 0) {
+  const p = (u, v) => `${(u + x).toFixed(1)} ${(v + y).toFixed(1)}`, W = world.map.width;
+  if (Math.abs(a.x + dx - b.x) < 1) return `M${p(a.x, a.y)}L${p(b.x, b.y)}`;
+  const s = Math.sign(dx), edge = s > 0 ? W + 40 : -40, back = s > 0 ? -40 : W + 40, at = X => a.y + (b.y - a.y) * (X - a.x) / dx;
+  return `M${p(a.x, a.y)}L${p(edge, at(edge))}M${p(back, at(back + s * W))}L${p(b.x, b.y)}`;
 }
 // strong: only the links that matter right now, at full strength. Otherwise a quiet background network.
 function linesSvg(world, links, strong) {
@@ -143,8 +150,8 @@ class MapView {
     v.x += v.w * tx * (1 - k); v.y += v.h * ty * (1 - k); v.w = w; v.h *= k; this.apply();
   }
   apply() {
-    const v = this.view, { width: W, height: H } = this.world.map;
-    v.x = v.w > W + 40 ? (W - v.w) / 2 : Math.min(W + 20 - v.w, Math.max(-20, v.x)); v.y = v.h > H + 40 ? (H - v.h) / 2 : Math.min(H + 20 - v.h, Math.max(-20, v.y));
+    const v = this.view, { width: W, height: H } = this.world.map, slack = 80 * v.w / this.box.width; // room to pull edge stops out from under the notes and buttons
+    v.x = v.w > W + 40 ? (W - v.w) / 2 : Math.min(W + 20 - v.w, Math.max(-20, v.x)); v.y = v.h > H + 2 * slack ? (H - v.h) / 2 : Math.min(H + slack - v.h, Math.max(-slack, v.y));
     this.px = this.box.width / v.w; this.svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
     if (!this.queued) { this.queued = true; requestAnimationFrame(() => { this.queued = false; this.place(); }); }
   }
@@ -172,12 +179,12 @@ class MapView {
   }
   // can: Set of stops to choose from, out: Set of ruled-out stops, sel: stop, tokens: [{at,color,hider}],
   // from: stop whose links are drawn strongly, layer: 'terrain' | 'density', ring: {at,km}, split: {at,axis} or {a,b},
-  // line: place in map.lines of a line to light up
+  // line: place in map.lines of a line to light up, glow: Set of stops to light up
   update(show) {
     this.show = show; const st = this.world.st, seen = {}, m = this.world.map, v = 'vector-effect="non-scaling-stroke"';
     show.tokens = (show.tokens || []).map(t => { const n = seen[t.at] = (seen[t.at] || 0) + 1; return { ...t, x: st[t.at].x, y: st[t.at].y, dx: (n - 1) * 18 }; });
     show.at = show.tokens.map(t => t.at);
-    const line = show.line == null ? null : lineOf(this.world, show.line);
+    const line = show.line != null ? lineOf(this.world, show.line) : show.glow ? { color: '#d93a2b', stops: show.glow, links: [] } : null;
     show.lit = line && new Set([...line.stops].filter(i => !show.out?.has(i))); // stops on it where the hider could be
     this.svg.dataset.layer = line ? 'line' : show.layer || ''; if (line) this.svg.style.setProperty('--lit', line.color);
     this.stops.forEach((g, i) => {
@@ -193,9 +200,11 @@ class MapView {
     if (c) {
       let x, y, dx, dy; // the line between one answer and the other
       if (c.axis) { ({ x, y } = st[c.at]); [dx, dy] = c.axis === 'ns' ? [1, 0] : [0, 1]; } else { const a = st[c.a], b = st[c.b], L = Math.hypot(b.x - a.x, b.y - a.y); x = (a.x + b.x) / 2; y = (a.y + b.y) / 2; dx = -(b.y - a.y) / L; dy = (b.x - a.x) / L; }
+      const other = m.places && c.axis === 'ew' ? x + (x < m.width / 2 ? 1 : -1) * m.width / 2 : null; // the far side of the world
+      if (other !== null) s += `<path d="M${other} -2500V2500" stroke="#d93a2b" stroke-width="2.5" stroke-dasharray="6 6" ${v}/>`;
       s += `<path d="M${x - dx * 2500} ${y - dy * 2500}L${x + dx * 2500} ${y + dy * 2500}" stroke="#d93a2b" stroke-width="2.5" ${v}/>`;
     }
-    this.rings.innerHTML = s + (show.trails || []).map(t => `<path d="M${t.stops.map(i => st[i].x + ' ' + st[i].y).join('L')}" fill="none" stroke="${t.color}" stroke-opacity=".8" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" ${v}/>`).join('');
+    this.rings.innerHTML = s + (show.trails || []).map(t => `<path d="${t.stops.length > 1 ? t.stops.slice(1).map((b, i) => hop(this.world, st[t.stops[i]], st[b], this.world.east(t.stops[i], b))).join('') : ''}" fill="none" stroke="${t.color}" stroke-opacity=".8" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" ${v}/>`).join('');
     this.place();
   }
 }

@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Atlas at Large</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Hide on a real transit map, or hunt the hider down with questions.">
+<meta name="description" content="Hide on a real map, or hunt the hider down with questions.">
 <meta name="theme-color" content="#86c1c4"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>/*STYLE*/</style></head><body>
 <main id="setup">
   <h1>Atlas at Large</h1>
-  <p class="lead">Hide on a real transit map, or hunt the hider down with questions.</p>
+  <p class="lead">Hide on a real map, or hunt the hider down with questions.</p>
   <div class="modes" id="modes"></div>
   <section class="box" id="online" hidden><button class="wide" id="rejoin" hidden></button><label for="code">Have a code?</label><div class="joinrow"><input id="code" maxlength="80" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCDEF"><button id="join">Join</button></div><p class="note">Or pick a map below and create your own game.</p></section>
   <div class="maps" id="maps"></div>
@@ -30,7 +30,7 @@
   <h3>Hide</h3><p>The hider secretly picks one stop at least two legs from where the seeker starts, to hide at.</p>
   <h3>Seek</h3><p>Each turn the seeker asks one question, then travels one leg or stays put. Stopping at the hider's stop finds them at once.</p>
   <h3>Slip away</h3><p>After every fourth turn, the hider rolls a die in secret. Half the roll, rounded up, is how many legs they may ride, so one to three, on any lines. They can't ride through or onto the seeker's stop. The seeker learns only the direction from the old stop to the new one, out of eight, or that the hider stayed. If the hider moves, the seeker may repeat two questions they have used up. The map keeps track of where the hider could be.</p>
-  <ul><li>Trains, subways and ferries all work the same way. One leg is one stop to the next along any line.</li><li>Every question is answered from where the seeker stands, and each can be used only once or twice a round.</li></ul>
+  <ul><li>Trains, subways and ferries all work the same way, and so do the roads, flights and ships on the US and World maps. One leg is one stop to the next along any line.</li><li>Every question is answered from where the seeker stands, and each can be used only once or twice a round.</li></ul>
   <h3>Questions</h3><ul id="qhelp"></ul>
   <h3>Hider's cards</h3><p>Every answer earns the hider a card. Weaker questions pay one card. Stronger ones let the hider draw two and keep one. The hider can play one card a turn, right after the question and before the seeker travels.</p><ul id="chelp"></ul>
   <h3>Win</h3><p>Both players get a round as the hider, and each round lasts until the hider is found. Whoever lasted longer wins, counting any Bonus turn cards still in hand. If you are level, the one who left the seeker with more possible stops wins.</p>
