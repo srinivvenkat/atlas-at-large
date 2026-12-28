@@ -61,6 +61,11 @@ function linkList(world) {
   for (const [k, ls] of by) { const [a, b] = k.split(',').map(Number); ls.forEach((l, i) => out.push({ a, b, color: l.color, o: (i - (ls.length - 1) / 2) * 3.6 })); }
   return out;
 }
+// One line from end to end: its colour, its stops and its pieces of track. i: its place in map.lines
+function lineOf(world, i) {
+  const own = world.map.lines.filter(l => l.name === world.map.lines[i].name), track = new Set(own.flatMap(l => l.links.map(([a, b]) => [Math.min(a, b), Math.max(a, b), l.color].join())));
+  return { color: own[0].color, stops: new Set(own.flatMap(l => l.links.flat())), links: world.links2.filter(l => track.has([l.a, l.b, l.color].join())) };
+}
 function linkPath(world, l) {
   const a = world.st[l.a], b = world.st[l.b], L = Math.hypot(b.x - a.x, b.y - a.y), x = -(b.y - a.y) / L * l.o, y = (b.x - a.x) / L * l.o;
   return `M${(a.x + x).toFixed(1)} ${(a.y + y).toFixed(1)}L${(b.x + x).toFixed(1)} ${(b.y + y).toFixed(1)}`;
@@ -147,13 +152,13 @@ class MapView {
   place() {
     const k = 1 / this.px, st = this.world.st, sh = this.show, open = st.length - (sh.out?.size || 0), near = this.max / this.view.w;
     const taken = st.map((s, i) => [s.x * this.px - 5, s.y * this.px - 5, 10, 10]), vx = this.view.x * this.px;
-    const rate = i => (sh.sel === i ? 100 : 0) + (sh.at?.includes(i) ? 50 : 0) + (sh.can?.has(i) ? 30 : 0) + (sh.out?.has(i) ? 0 : 10) + st[i].density + st[i].lines.length;
+    const rate = i => (sh.sel === i ? 100 : 0) + (sh.at?.includes(i) ? 50 : 0) + (sh.can?.has(i) || sh.lit?.has(i) ? 30 : 0) + (sh.out?.has(i) ? 0 : 10) + st[i].density + st[i].lines.length;
     this.svg.classList.toggle('close', near > 2.2);
     let room = open <= 12 || near > 2 ? 99 : Math.round(this.box.width / 48 * near);
     for (const p of sh.tokens || []) taken.push([p.x * this.px + p.dx - 11, p.y * this.px - 38, 22, 38]);
     this.stops.forEach((g, i) => g.setAttribute('transform', `translate(${st[i].x} ${st[i].y}) scale(${k})`));
     for (const i of st.map((_, i) => i).sort((a, b) => rate(b) - rate(a))) {
-      const t = this.stops[i].lastChild, must = sh.sel === i || sh.tokens?.some(t => t.hider && t.at === i), want = must || sh.at?.includes(i) || (room > 0 && (sh.can?.has(i) || !sh.out?.has(i) || near > 2.2));
+      const t = this.stops[i].lastChild, must = sh.sel === i || sh.tokens?.some(t => t.hider && t.at === i), want = must || sh.at?.includes(i) || sh.lit?.has(i) || (room > 0 && (sh.can?.has(i) || !sh.out?.has(i) || near > 2.2));
       const w = (this.widths ||= {})[i] ||= st[i].name.length * 7.2 + 4, X = st[i].x * this.px, Y = st[i].y * this.px, h = 15;
       const spots = [[11, 5, 'start'], [-11, 5, 'end'], [0, 22, 'middle'], [0, -12, 'middle'], [9, 17, 'start'], [-9, 17, 'end'], [9, -9, 'start'], [-9, -9, 'end']];
       const hit = want && spots.find(([dx, dy, an]) => { const l = X + dx - (an === 'end' ? w : an === 'middle' ? w / 2 : 0), top = Y + dy - 12; return l > vx + 2 && l + w < vx + this.box.width - 2 && taken.every((q, j) => j === i || l + w < q[0] || q[0] + q[2] < l || top + h < q[1] || q[1] + q[3] < top); });
@@ -165,20 +170,23 @@ class MapView {
     this.pieces.innerHTML = (sh.tokens || []).map(p => `<g transform="translate(${p.x + p.dx * k} ${p.y - 3 * k}) scale(${k * (p.big ? 1.2 : .95)})" pointer-events="none">${pawn(p.color, p.hider)}</g>`).join('');
   }
   // can: Set of stops to choose from, out: Set of ruled-out stops, sel: stop, tokens: [{at,color,hider}],
-  // from: stop whose links are drawn strongly, layer: 'terrain' | 'density', ring: {at,km}, split: {at,axis} or {a,b}
+  // from: stop whose links are drawn strongly, layer: 'terrain' | 'density', ring: {at,km}, split: {at,axis} or {a,b},
+  // line: place in map.lines of a line to light up
   update(show) {
     this.show = show; const st = this.world.st, seen = {}, m = this.world.map, v = 'vector-effect="non-scaling-stroke"';
     show.tokens = (show.tokens || []).map(t => { const n = seen[t.at] = (seen[t.at] || 0) + 1; return { ...t, x: st[t.at].x, y: st[t.at].y, dx: (n - 1) * 18 }; });
     show.at = show.tokens.map(t => t.at);
-    this.svg.dataset.layer = show.layer || '';
+    const line = show.line == null ? null : lineOf(this.world, show.line);
+    show.lit = line && new Set([...line.stops].filter(i => !show.out?.has(i))); // stops on it where the hider could be
+    this.svg.dataset.layer = line ? 'line' : show.layer || ''; if (line) this.svg.style.setProperty('--lit', line.color);
     this.stops.forEach((g, i) => {
       const can = show.can?.has(i), out = !!show.out?.has(i), dot = g.querySelector('.dot');
-      g.classList.toggle('can', !!can); g.classList.toggle('out', out); g.classList.toggle('sel', show.sel === i);
-      dot.setAttribute('r', show.layer === 'density' && !out ? 2 + st[i].density * 2.2 : can ? 8 : out ? 3 : 5.5);
+      g.classList.toggle('can', !!can); g.classList.toggle('out', out); g.classList.toggle('on', !!line?.stops.has(i)); g.classList.toggle('sel', show.sel === i);
+      dot.setAttribute('r', show.layer === 'density' && !out ? 2 + st[i].density * 2.2 : can || show.lit?.has(i) ? 8 : out ? 3 : 5.5);
       if (can) { g.setAttribute('tabindex', 0); g.setAttribute('role', 'button'); g.setAttribute('aria-label', st[i].name); } else { g.removeAttribute('tabindex'); g.removeAttribute('role'); }
       this.fog.children[i].toggleAttribute('hidden', !out); this.fog.children[i].style.display = out ? '' : 'none';
     });
-    this.near.innerHTML = show.from == null ? '' : linesSvg(this.world, this.world.links2.filter(l => (l.a === show.from || l.b === show.from) && (!show.can || show.can.has(l.a === show.from ? l.b : l.a))), true);
+    this.near.innerHTML = line ? linesSvg(this.world, line.links, true) : show.from == null ? '' : linesSvg(this.world, this.world.links2.filter(l => (l.a === show.from || l.b === show.from) && (!show.can || show.can.has(l.a === show.from ? l.b : l.a))), true);
     const r = show.ring, c = show.split; let s = '';
     if (r) s += `<circle cx="${st[r.at].x}" cy="${st[r.at].y}" r="${r.km * m.perKm}" fill="#ffd23f" fill-opacity=".28" stroke="#d93a2b" stroke-width="2.5" ${v}/>`;
     if (c) {

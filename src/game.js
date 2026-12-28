@@ -178,7 +178,7 @@ function sheet() {
     if (!r.pieces.some(x => w.questions.some(q => canAsk(w, r, x, q)))) return `<h2>${w.questions.some(q => usesLeft(r, q) > 0) ? 'No questions this turn' : 'You have used every question'}</h2><p>${slipNews()} ${r.cand.length === 1 ? 'Only one possible stop is left.' : r.cand.length + ' possible stops are left. Go and look.'}</p><div class="end">${act('skip', 'Go on', 'go wide')}</div>`;
     const tab = G.tab, list = w.questions.filter(q => q.group === tab && (q.line == null || q.ok(w, p)));
     return headRow(here, act('skip', 'Skip', 'plain')) + `<div class="tabs">${Object.entries(TABS).map(([g, [t, icon]]) => `<button data-tab="${g}" aria-pressed="${tab === g}"${w.questions.some(q => q.group === g && canAsk(w, r, p, q)) ? '' : ' disabled'}><svg viewBox="0 0 24 24">${icon}</svg>${t}</button>`).join('')}</div>`
-      + (!tab ? `<p class="hint">${slipNews() || 'What do you want to ask about?'}</p>` : `<div class="opts3">${list.map(q => { const ok = canAsk(w, r, p, q); return `<button data-q="${q.id}" aria-pressed="${G.q === q}"${ok ? '' : ' disabled'}>${q.name}${ok || usesLeft(r, q) < 1 || cursed(r, q) ? '' : `<small>${q.why}</small>`}</button>`; }).join('')}</div>`)
+      + (!tab ? `<p class="hint">${slipNews() || 'What do you want to ask about?'}</p>` : `<div class="opts3${list.length > 4 ? ' many' : ''}">${list.map(q => { const ok = canAsk(w, r, p, q); return `<button data-q="${q.id}" aria-pressed="${G.q === q}"${ok ? '' : ' disabled'}>${q.line == null ? '' : `<i style="background:${w.map.lines[q.line].color}"></i>`}${q.name.replace(/ line$/, '')}${ok || usesLeft(r, q) < 1 || cursed(r, q) ? '' : `<small>${q.why}</small>`}</button>`; }).join('')}</div>`)
       + (G.q ? `<div class="askrow"><p>${esc(G.q.text(w, p))}<small>The hider ${G.q.pay > 1 ? 'draws 2 cards, keeps 1' : 'draws 1 card'}</small></p>${act('ask', 'Ask', 'go')}</div>` : '');
   }
   const how = G.sel == null ? null : moves(w, r, p).get(G.sel), stuck = !moves(w, r, p).size;
@@ -219,7 +219,7 @@ function draw() {
   view.update({ can: G.phase === 'hide' && G.sel != null ? new Set([...can]) : can, out, sel: G.sel, tokens,
     from: G.phase === 'hide' || !can ? null : fleeing() ? r.hider : p.at,
     layer: G.phase === 'hide' ? 'terrain' : q?.id === 'density' ? 'density' : q && ['terrain', 'water'].includes(q.id) ? 'terrain' : '',
-    ring: q?.km ? { at: p.at, km: q.km } : null, split: q?.id === 'ns' || q?.id === 'ew' ? { at: p.at, axis: q.id } : q?.id === 'thermo' && p.prev != null ? { a: p.prev, b: p.at } : null,
+    line: q?.line ?? null, ring: q?.km ? { at: p.at, km: q.km } : null, split: q?.id === 'ns' || q?.id === 'ew' ? { at: p.at, axis: q.id } : q?.id === 'thermo' && p.prev != null ? { a: p.prev, b: p.at } : null,
     trails: G.phase === 'done' ? r.pieces.map((p, i) => ({ color: RED, stops: [w.start, ...r.log.filter(l => l.type === 'move' && l.seeker === i).map(l => l.to)] })).concat({ color: '#2c2f38', stops: r.trail }) : [] });
   // Move the map only when the step changes, to what that step is about.
   const key = [G.turnOf, G.phase, turn, r?.step === 'move' && !G.watch ? 'move' + G.active : fleeing() ? 'slip' : 'ask'].join();
