@@ -3,11 +3,11 @@
 // which sends everyone else only the public part. No network code here, so it can be tested alone.
 const ROOM = (() => {
   const E = typeof require === 'function' && typeof module !== 'undefined' ? { ...require('./engine.js'), ...require('./maps.js') }
-    : { RULES, CARDS, buildWorld, hidingSpots, newRound, question, ask, reply, keep, playCard, travel, slip, rank, DIRS, MAPS };
+    : { RULES, EDGE, rulesFor, CARDS, buildWorld, hidingSpots, newRound, question, ask, reply, keep, playCard, travel, slip, rank, DIRS, MAPS };
   const worlds = {}, world = id => worlds[id] ||= E.buildWorld(E.MAPS.find(m => m.id === id));
   const MAX = 2, NO = 'That move is not allowed right now.', int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
-  const create = code => ({ code, cfg: { map: 'london' }, phase: 'lobby', players: [], first: 0, order: [], at: 0, game: 0, results: [], last: false, r: null });
+  const create = code => ({ code, cfg: { map: 'london', edge: 'even' }, phase: 'lobby', players: [], first: 0, order: [], at: 0, game: 0, results: [], last: false, r: null });
   const text = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, n);
   const hider = s => s.order[s.at];
 
@@ -32,8 +32,8 @@ const ROOM = (() => {
     switch (m.t) {
       case 'cfg': {
         const c = m.cfg || {};
-        if (s.phase !== 'lobby' || i !== 0 || !E.MAPS.some(x => x.id === c.map)) return NO;
-        s.cfg = { map: c.map }; return null;
+        if (s.phase !== 'lobby' || i !== 0 || !E.MAPS.some(x => x.id === c.map) || !Object.hasOwn(E.EDGE, c.edge)) return NO;
+        s.cfg = { map: c.map, edge: c.edge }; return null;
       }
       case 'start':
         if (s.phase !== 'lobby' || i !== 0) return NO;
@@ -60,12 +60,12 @@ const ROOM = (() => {
 
   /* on the hider's device */
   // Applies one move to the full round. mine: it comes from the hider. Returns true if it was legal.
-  function play(w, r, mine, m) {
+  function play(w, r, mine, m, rules = E.RULES) {
     let ok = false;
-    if (mine) ok = m.t === 'reply' ? E.reply(w, r, !!m.veto) !== null : m.t === 'keep' ? int(m.k, 0, 1) && E.keep(r, m.k) : m.t === 'card' && (m.id === null || r.hand.includes(m.id)) && E.playCard(r, m.id) || m.t === 'slip' && int(m.to, 0, w.st.length - 1) && E.slip(w, r, E.RULES, m.to, !!m.hidden);
+    if (mine) ok = m.t === 'reply' ? E.reply(w, r, !!m.veto, rules) !== null : m.t === 'keep' ? int(m.k, 0, 1) && E.keep(r, m.k) : m.t === 'card' && (m.id === null || r.hand.includes(m.id)) && E.playCard(r, m.id) || m.t === 'slip' && int(m.to, 0, w.st.length - 1) && E.slip(w, r, rules, m.to, !!m.hidden);
     else if (m.t === 'ask') { const q = E.question(w, m.q); ok = m.q === null ? E.ask(w, r, 0, null) : !!q && int(m.i, 0, r.pieces.length - 1) && E.ask(w, r, m.i, q); }
-    else if (m.t === 'move') ok = int(m.i, 0, r.pieces.length - 1) && int(m.to, 0, w.st.length - 1) && E.travel(w, r, E.RULES, m.i, m.to);
-    if (ok && r.step === 'reply' && !r.hand.includes('veto')) E.reply(w, r, false); // nothing to decide
+    else if (m.t === 'move') ok = int(m.i, 0, r.pieces.length - 1) && int(m.to, 0, w.st.length - 1) && E.travel(w, r, rules, m.i, m.to);
+    if (ok && r.step === 'reply' && !r.hand.includes('veto')) E.reply(w, r, false, rules); // nothing to decide
     return !!ok;
   }
   // What may leave the hider's device: no hiding place, no die roll, no deck, no cards, until the round is over.
@@ -97,7 +97,7 @@ const ROOM = (() => {
       const P = m.players.length; if (!int(P, 1, MAX) || !int(m.me, 0, P - 1) || !E.MAPS.some(x => x.id === m.cfg.map) || !/^[A-Z]{6}$/.test(m.code)) return null;
       const seat = v => v === null ? null : int(v, 0, P - 1) ? v : null, w = world(m.cfg.map), r = m.r && clean(w, m.r);
       if (!['lobby', 'hide', 'seek', 'done'].includes(m.phase) || (m.r && !r) || (['seek', 'done'].includes(m.phase) && !r) || (m.phase !== 'lobby' && seat(m.turnOf) === null)) return null;
-      return { code: m.code, me: m.me, phase: m.phase, turnOf: seat(m.turnOf), nextUp: seat(m.nextUp), last: !!m.last, round: text(m.round, 20), cfg: { map: m.cfg.map },
+      return { code: m.code, me: m.me, phase: m.phase, turnOf: seat(m.turnOf), nextUp: seat(m.nextUp), last: !!m.last, round: text(m.round, 20), cfg: { map: m.cfg.map, edge: Object.hasOwn(E.EDGE, m.cfg.edge) ? m.cfg.edge : 'even' },
         players: m.players.map(p => ({ name: text(p.name, 18), online: !!p.online })), r,
         results: m.results.slice(0, MAX).map(x => ({ i: seat(x.i) ?? 0, turn: +x.turn || 0, bonus: +x.bonus || 0, left: +x.left || 0, stop: w.st[x.at].name })) };
     } catch { return null; }

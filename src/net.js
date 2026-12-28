@@ -2,7 +2,7 @@
 // The host's page runs the room (ROOM). The hider's page alone holds the full round and shares only its public part.
 const Net = {
   // Raise the number in PREFIX when a change means old and new versions cannot play together.
-  PREFIX: 'atlas-at-large-5-', BEAT: 4000, LOST: 13000,
+  PREFIX: 'atlas-at-large-6-', BEAT: 4000, LOST: 13000,
   store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage is optional */ } return null; },
   token() { if (!this.me) { this.me = this.store('atlas-token'); if (!/^\w{32}$/.test(this.me)) { this.me = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); this.store('atlas-token', this.me); } } return this.me; },
   link(code) { return location.protocol.startsWith('http') ? `${location.origin}${location.pathname}#join=${code}` : ''; },
@@ -84,7 +84,7 @@ const Net = {
     if (!this.live || !m) return;
     if (m.t === 'gone') { const e = String(m.error).slice(0, 120); this.store('atlas-room-4', null); this.stop(); return this.on.gone(e); }
     if (m.t === 'error') return this.on.error(String(m.error).slice(0, 120));
-    if (m.t === 'do') { if (this.keeper && !this.keeper.r.over) { if (ROOM.play(this.keeper.w, this.keeper.r, false, m.m || {})) this.share(); } return; }
+    if (m.t === 'do') { if (this.keeper && !this.keeper.r.over) { if (ROOM.play(this.keeper.w, this.keeper.r, false, m.m || {}, rulesFor(this.view.cfg.edge))) this.share(); } return; }
     if (m.t !== 'state') return;
     const v = ROOM.cleanView(m); if (!v) return this.on.error('The other device sent something this version cannot read.');
     if (!this.room) this.store('atlas-room-4', { code: v.code, when: Date.now() });
@@ -101,8 +101,8 @@ const Net = {
   share() { const k = this.keeper; this.store('atlas-keep', { code: k.code, round: k.round, r: k.r }); if (!this.up({ t: 'round', r: ROOM.share(k.r) })) this.fresh = true; },
   send(m) { // one thing this player did
     const v = this.view;
-    if (m.t === 'hide') { const w = ROOM.world(v.cfg.map); this.keeper = { code: v.code, round: v.round, w, r: newRound(w, RULES, m.stop) }; this.share(); return true; }
-    if (['reply', 'keep', 'card', 'slip'].includes(m.t)) { if (!this.keeper || !ROOM.play(this.keeper.w, this.keeper.r, true, m)) return false; this.share(); return true; }
+    if (m.t === 'hide') { const w = ROOM.world(v.cfg.map); this.keeper = { code: v.code, round: v.round, w, r: newRound(w, rulesFor(v.cfg.edge), m.stop) }; this.share(); return true; }
+    if (['reply', 'keep', 'card', 'slip'].includes(m.t)) { if (!this.keeper || !ROOM.play(this.keeper.w, this.keeper.r, true, m, rulesFor(v.cfg.edge))) return false; this.share(); return true; }
     return this.up(m.t === 'ask' || m.t === 'move' ? { t: 'do', m } : m);
   }
 };

@@ -14,6 +14,8 @@ To install it, open that page in Chrome on Android and choose **Install app** fr
 4. **Found.** Stopping at the hider's stop finds them at once.
 5. **Win.** A round lasts until the hider is found. Then the players swap. Whoever lasted longer wins, counting Bonus turn cards still in hand. If that is level, the one who left the seeker with more possible stops wins.
 
+The difficulty tilts these rules. Helping the hider: slipping away comes after every third turn, and each No earns an extra card. Helping the seeker: it comes after every fifth turn, and the seeker gets three used-up questions back instead of two. Against the computer, Easy leans your way and Hard against you. The computer seeker also changes: on Hard it keeps a perfect list of possible stops, and below that it forgets to cross some off and judges questions by rough shares.
+
 **Travel.** Trains, subways and ferries all work the same way, and so do the roads, flights and ships on the US and World maps. One leg is one stop to the next along any line. There are no tickets.
 
 **Questions.** All are answered from where the seeker stands.
@@ -54,18 +56,20 @@ The hider starts with none. Each answer earns a card from a shuffled deck, and t
 
 Each map's starting stop was chosen by letting the computer hunt for every possible hiding stop from several central places, and keeping the one where running far away helped least.
 
-| Map | Start | Found on average, relaxed / sharp computer | 95% of rounds over by |
+| Map | Start | Found on average: Easy / Normal / Hard | 95% of rounds over by |
 |---|---|---|---|
-| London | Waterloo | turn 13.7 / 9.6 | turn 28 / 21 |
-| New York | Times Square | turn 14.8 / 10.2 | turn 29 / 21 |
-| Switzerland | Thun | turn 13.4 / 11.6 | turn 26 / 22 |
-| Japan | Osaka | turn 11.2 / 8.9 | turn 21 / 15 |
-| India | Nagpur | turn 16.4 / 13.2 | turn 30 / 24 |
-| Schengen Europe | Prague | turn 17.0 / 12.9 | turn 29 / 24 |
-| US interstates | Chicago | turn 17.1 / 13.9 | turn 30 / 25 |
-| World | Istanbul | turn 20.5 / 15.4 | turn 37 / 29 |
+| London | Waterloo | turn 31.2 / 21.2 / 8.4 | turn 52 / 41 / 16 |
+| New York | Times Square | turn 34.2 / 23.5 / 9.2 | turn 60 / 48 / 18 |
+| Switzerland | Thun | turn 27.6 / 18.3 / 10.4 | turn 43 / 33 / 20 |
+| Japan | Osaka | turn 24.2 / 15.7 / 8.3 | turn 39 / 29 / 14 |
+| India | Nagpur | turn 35.2 / 24.9 / 11.6 | turn 61 / 48 / 21 |
+| Schengen Europe | Prague | turn 36.9 / 26.2 / 11.3 | turn 62 / 45 / 21 |
+| US interstates | Chicago | turn 36.5 / 25.1 / 12.0 | turn 55 / 41 / 21 |
+| World | Istanbul | turn 48.8 / 32.8 / 12.3 | turn 89 / 66 / 24 |
 
-The longest of more than 60,000 simulated rounds took 77 turns, on the World map. The hider slips away about once or twice in a round. A full six-sided die, or slipping away every second turn, left the seeker with too little to go on: some of those rounds never ended. How far a stop is from the start now matters little on most maps, though on the Schengen, US and World maps distant stops still last a little longer. Stops with few connections last longest. People may find that different.
+These are for you hiding from the computer, played by a computer hider that slips away well.
+
+Every simulated round ended. The longest took 167 turns, on the World map at Easy. A full six-sided die, or slipping away every second turn, left the seeker with too little to go on: some of those rounds never ended. How far a stop is from the start now matters little on most maps, though on the Schengen, US and World maps distant stops still last a little longer. Stops with few connections last longest. People may find that different.
 
 ## Where the maps bend reality
 
@@ -90,7 +94,7 @@ The longest of more than 60,000 simulated rounds took 77 turns, on the World map
 - `src/engine.js`: the rules. `src/room.js`: the online match. `src/net.js`: connections. `src/mapview.js`: map drawing. `src/game.js`: screens.
 - `src/install.js`, `src/web/`: what makes it installable: icons, offline play, updates, the Back button.
 - `node build.cjs` packs everything into `_site/`, which is not committed. Pushing to `main` is the whole release: `.github/workflows/pages.yml` checks, builds and publishes it.
-- `node test/room.test.cjs` checks the online rules. `node sim.cjs 2.4 solo` reruns the balance test.
+- `node test/room.test.cjs` checks the online rules. `EDGE=hider node sim.cjs careless` reruns the balance test for Easy, `node sim.cjs relaxed` for Normal and `EDGE=seeker node sim.cjs sharp` for Hard.
 - `tools/build-maps.cjs` holds the choice of stops, lines, terrain and density. To add a place, add a block there and rebuild. It needs the source data listed in [CREDITS.md](CREDITS.md).
 - Older versions are in the history: the first commit has one to three seekers, buses and tickets, and version 1.0 has a hider who never moves.
 

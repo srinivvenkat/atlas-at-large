@@ -11,7 +11,7 @@
   <section class="box" id="online" hidden><button class="wide" id="rejoin" hidden></button><label for="code">Have a code?</label><div class="joinrow"><input id="code" maxlength="80" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCDEF"><button id="join">Join</button></div><p class="note">Or pick a map below and create your own game.</p></section>
   <div class="maps" id="maps"></div>
   <section class="box" id="group"><h2>Players. The first hides first</h2><div id="players"></div></section>
-  <section class="box" id="skillRow"><div class="set"><label for="skill">Computer seeker</label><select id="skill"><option value="relaxed">Relaxed</option><option value="sharp">Sharp</option></select></div></section>
+  <section class="box" id="levelRow"><div class="set"><label for="level">Difficulty</label><select id="level"></select></div><p class="note" id="levelText"></p></section>
   <button id="install" class="wide" hidden>Install as an app</button>
   <div class="start"><button class="go" id="start">Start</button><button class="plain" data-rules>How to play</button></div>
 </main>
@@ -31,6 +31,7 @@
   <h3>Seek</h3><p>Each turn the seeker asks one question, then travels one leg or stays put. Stopping at the hider's stop finds them at once.</p>
   <h3>Slip away</h3><p>After every fourth turn, the hider rolls a die in secret. Half the roll, rounded up, is how many legs they may ride, so one to three, on any lines. They can't ride through or onto the seeker's stop. The seeker learns only the direction from the old stop to the new one, out of eight, or that the hider stayed. If the hider moves, the seeker may repeat two questions they have used up. The map keeps track of where the hider could be.</p>
   <ul><li>Trains, subways and ferries all work the same way, and so do the roads, flights and ships on the US and World maps. One leg is one stop to the next along any line.</li><li>Every question is answered from where the seeker stands, and each can be used only once or twice a round.</li></ul>
+  <h3>Difficulty</h3><p>The rules above are the normal ones. When they help the hider, slipping away comes after every third turn, and each No earns the hider an extra card. When they help the seeker, it comes after every fifth turn, and the seeker gets three used-up questions back. Against the computer, Easy leans your way and Hard leans against you, and the computer also seeks worse or better.</p>
   <h3>Questions</h3><ul id="qhelp"></ul>
   <h3>Hider's cards</h3><p>Every answer earns the hider a card. Weaker questions pay one card. Stronger ones let the hider draw two and keep one. The hider can play one card a turn, right after the question and before the seeker travels.</p><ul id="chelp"></ul>
   <h3>Win</h3><p>Both players get a round as the hider, and each round lasts until the hider is found. Whoever lasted longer wins, counting any Bonus turn cards still in hand. If you are level, the one who left the seeker with more possible stops wins.</p>

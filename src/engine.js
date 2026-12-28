@@ -2,11 +2,19 @@
 // Each turn: the seeker may ask one question, the hider answers and may play one card,
 // then the seeker travels one leg along any line (or stays). Every fourth turn the hider rolls a die and may slip
 // one to three legs away, and the seeker learns only the direction. A round lasts until the hider is found.
+// The difficulty can change how often the hider may slip away (see EDGE).
 // The game has one seeker. The rules here work for several, moving as a team, which sim.cjs can try out.
-const RULES = { seekers: 1, minLegs: 2, bonus: true, slip: 4, again: 2 };
+// slip: the hider may move after every slip-th turn. again: used-up questions the seeker gets back when they do.
+// no: extra cards the hider draws, and keeps, for answering No.
+const RULES = { seekers: 1, minLegs: 2, bonus: true, slip: 4, again: 2, no: 0 };
+// Who the rules favour. 'even' is the normal game.
+const rulesFor = edge => ({ ...RULES, ...(Object.hasOwn(EDGE, edge) ? EDGE[edge] : {}) });
+const EDGE = { hider: { slip: 3, no: 1 }, even: {}, seeker: { slip: 5, again: 3 } };
 
-// How sloppy the computer seekers are: random noise added to every choice they weigh.
-const SKILL = { sharp: 0.05, relaxed: 2.4 };
+// How the computer seeks. It never sees more than a person would. noise: randomness added to every choice it weighs.
+// miss: how often it forgets to cross off a stop an answer rules out,
+// which fades after turn 15 so that rounds end. guess: it judges questions by rough shares, not exact counts.
+const SKILL = { sharp: { noise: 0.05, miss: 0, guess: false }, relaxed: { noise: 2.4, miss: 0.2, guess: true }, careless: { noise: 2.4, miss: 0.4, guess: true } };
 // The hider's deck. n: copies. ban: question group silenced for the next `turns` turns.
 const CARDS = {
   veto: { name: 'Veto', kind: 'Power', n: 3, text: 'Refuse the question just asked. It still counts as used, and you draw nothing for it.' },
@@ -45,18 +53,18 @@ const yn = b => b ? 'Yes' : 'No';
 const radar = km => ({
   id: 'radar' + km, group: 'Radar', name: km + ' km', uses: 1, pay: 2, km,
   text: () => `Is the hider within ${km} km of me?`,
-  answer: (w, h, p) => yn(w.dist(h, p.at) <= km)
+  yn: true, answer: (w, h, p) => yn(w.dist(h, p.at) <= km)
 });
 // pay 1: the hider draws a card for answering. pay 2: they draw two and keep one.
 const questionsFor = map => [
   ...map.radar.map(radar),
   { id: 'terrain', group: 'Surroundings', name: 'Terrain', uses: 2, pay: 1, text: (w, p) => `Is the hider on the same terrain as me (${map.terrain[w.st[p.at].terrain]})?`,
-    answer: (w, h, p) => yn(w.st[h].terrain === w.st[p.at].terrain) },
+    yn: true, answer: (w, h, p) => yn(w.st[h].terrain === w.st[p.at].terrain) },
   { id: 'density', group: 'Surroundings', name: 'Density', uses: 2, pay: 2, text: (w, p) => `Is the hider somewhere busier or quieter than here (density ${w.st[p.at].density})?`,
     answer: (w, h, p) => { const d = w.st[h].density - w.st[p.at].density; return d > 0 ? 'Busier' : d < 0 ? 'Quieter' : 'The same'; } },
   { id: 'water', group: 'Surroundings', name: 'Water', uses: 1, pay: 1, text: () => `Is the hider nearer to ${map.waterWord} than I am?`,
     ok: (w, p) => w.toWater[p.at] > 0, why: 'You are already at the water',
-    answer: (w, h, p) => yn(w.toWater[h] < w.toWater[p.at]) },
+    yn: true, answer: (w, h, p) => yn(w.toWater[h] < w.toWater[p.at]) },
   { id: 'thermo', group: 'Direction', name: 'Thermometer', uses: 2, pay: 1, text: () => 'Did my last leg bring me closer to the hider?',
     ok: (w, p) => p.prev != null, why: 'Travel first',
     answer: (w, h, p) => w.dist(h, p.at) < w.dist(h, p.prev) ? 'Warmer' : 'Colder' },
@@ -66,7 +74,7 @@ const questionsFor = map => [
     answer: (w, h, p) => w.east(p.at, h) < 0 ? 'West' : 'East' },
   ...map.lines.flatMap((l, i) => map.lines.findIndex(x => x.name === l.name) < i ? [] : [{ id: 'line' + i, count: 'line', line: i, group: 'Transit', name: l.name, uses: 2, pay: 1, text: () => `Is the hider on ${/^I-\d/.test(l.name) ? '' : 'the '}${l.name}?`,
     ok: (w, p) => w.st[p.at].lines.includes(i),
-    answer: (w, h) => yn(w.st[h].lines.includes(i)) }])
+    yn: true, answer: (w, h) => yn(w.st[h].lines.includes(i)) }])
 ];
 
 const hidingSpots = (w, rules) => w.st.filter(s => w.legs[w.start][s.id] >= rules.minLegs).map(s => s.id);
@@ -102,7 +110,7 @@ function ask(w, r, i, q) {
   return true;
 }
 // Answers the waiting question, or refuses it with a Veto. Returns the answer.
-function reply(w, r, veto) {
+function reply(w, r, veto, rules = RULES) {
   if (r.step !== 'reply' || (veto && !r.hand.includes('veto'))) return null;
   const { i } = r.pending, q = question(w, r.pending.q), p = r.pieces[i], a = veto ? 'Vetoed' : q.answer(w, r.hider, p);
   r.pending = null;
@@ -111,6 +119,7 @@ function reply(w, r, veto) {
   if (veto) { r.hand.splice(r.hand.indexOf('veto'), 1); r.step = 'move'; return a; } // a veto is this turn's card
   r.cand = r.cand.filter(c => q.answer(w, c, p) === a);
   r.offer = r.deck.splice(0, q.pay); entry.drew = r.offer.length;
+  if (a === 'No') { const extra = r.deck.splice(0, rules.no); r.hand.push(...extra); entry.drew += extra.length; }
   if (r.offer.length > 1) r.step = 'keep'; else { r.hand.push(...r.offer.splice(0)); r.step = r.hand.some(c => playable(r, c)) ? 'card' : 'move'; }
   return a;
 }
@@ -195,23 +204,34 @@ function chooseSlip(w, r, rnd = Math.random) {
 
 // Computer seekers weigh "how far are we from the possible stops" against "how many are left".
 // They only see the clues a person would.
-const spread = (w, cand, spots, weight) => {
+const spread = (w, cand, spots, weight, size = cand.length) => {
   if (!cand.length) return 0;
   let d = 0; for (const c of cand) d += Math.min(...spots.map(s => w.legs[s][c]));
-  return d / cand.length + weight * Math.log2(cand.length);
+  return d / cand.length + weight * Math.log2(Math.max(1, size));
 };
-function chooseQuestion(w, r, rnd = Math.random, noise = SKILL.sharp, weight = 1) {
+// A share judged by eye: few, a quarter, half, three quarters or most.
+const roughly = (share, rnd) => Math.min(0.9, Math.max(0.1, Math.round((share + (rnd() - 0.5) * 0.3) * 4) / 4));
+// The computer seeker's own list of possible stops, kept apart from the exact one in r.cand that people see. Call it after
+// every answer, move and getaway. It can hold stops that are really ruled out, but never lacks one that is still possible.
+function remember(w, r, mind, { miss } = SKILL.sharp, rnd = Math.random) {
+  const l = r.log.filter(x => x.type !== 'card').at(-1); if (!l) return mind;
+  if (l.type === 'slip') return after(w, { ...r, cand: mind }, l.dir);
+  if (l.type === 'move') return mind.filter(c => c !== l.to);
+  const q = question(w, l.q), p = r.pieces[l.seeker], slack = miss * Math.min(1, 15 / r.turn) ** 2;
+  return l.answer === 'Vetoed' ? mind : mind.filter(c => q.answer(w, c, p) === l.answer || rnd() < slack);
+}
+function chooseQuestion(w, r, rnd = Math.random, { noise, guess } = SKILL.sharp, weight = 1) {
   let best = null; const spots = r.pieces.map(p => p.at), n = r.cand.length;
   r.pieces.forEach((p, i) => { for (const q of w.questions) if (canAsk(w, r, p, q)) {
     const groups = {};
     for (const c of r.cand) (groups[q.answer(w, c, p)] ||= []).push(c);
     const g = Object.values(groups); if (g.length < 2) continue;
-    const v = g.reduce((s, x) => s + x.length / n * spread(w, x, spots, weight), 0) + 0.12 * q.pay + rnd() * noise;
+    const v = g.reduce((s, x) => { const part = guess ? roughly(x.length / n, rnd) : x.length / n; return s + part * spread(w, x, spots, weight, part * n); }, 0) + 0.12 * q.pay + rnd() * noise;
     if (!best || v < best.v) best = { v, i, q };
   } });
   return best;
 }
-function chooseMove(w, r, i, rnd = Math.random, noise = SKILL.sharp, weight = 1) {
+function chooseMove(w, r, i, rnd = Math.random, { noise } = SKILL.sharp, weight = 1) {
   const p = r.pieces[i], n = r.cand.length, others = r.pieces.filter((_, k) => k !== i).map(x => x.at);
   let best = null;
   // With no clue to be had this turn, go and look: head for the nearest possible stop, so a search always ends.
@@ -237,10 +257,10 @@ function chooseHide(w, rules, rnd = Math.random) {
   return s.find((_, k) => (t -= wt[k]) < 0) ?? s[s.length - 1];
 }
 // Computer hider: plays the card turn. It knows what the seekers have been told, so it can judge what hurts them.
-function hiderPlays(w, r, rnd = Math.random) {
+function hiderPlays(w, r, rnd = Math.random, rules = RULES) {
   if (r.step === 'reply') {
     const { i } = r.pending, q = question(w, r.pending.q), p = r.pieces[i], a = q.answer(w, r.hider, p), left = r.cand.filter(c => q.answer(w, c, p) === a).length;
-    reply(w, r, r.hand.includes('veto') && r.cand.length > 1 && (left / r.cand.length < 0.4 || left <= 2));
+    reply(w, r, r.hand.includes('veto') && r.cand.length > 1 && (left / r.cand.length < 0.4 || left <= 2), rules);
   }
   const near = r.pieces.map(p => w.legs[p.at][r.hider]), few = r.cand.length <= 8;
   const worth = { veto: 5, silence: 4.5, missed: 3.6, radar: 3, compass: 3, fog: 3, bonus: 4, ghost: 3.8 };
@@ -256,4 +276,4 @@ function hiderPlays(w, r, rnd = Math.random) {
 // Longest hidden wins (with bonus turns), then most stops still possible.
 const rank = rs => [...rs].sort((a, b) => (b.turn + b.bonus) - (a.turn + a.bonus) || b.left - a.left);
 
-if (typeof module !== 'undefined') module.exports = { question, RULES, SKILL, buildWorld, hidingSpots, newRound, CARDS, cursed, reply, keep, playable, playCard, hiderPlays, moves, travel, slips, slip, after, chooseSlip, ask, canAsk, usesLeft, spare, DIRS, legsOf, heading, chooseQuestion, chooseMove, chooseHide, rank };
+if (typeof module !== 'undefined') module.exports = { question, RULES, EDGE, rulesFor, SKILL, buildWorld, hidingSpots, newRound, CARDS, cursed, reply, keep, playable, playCard, hiderPlays, moves, travel, slips, slip, after, chooseSlip, remember, ask, canAsk, usesLeft, spare, DIRS, legsOf, heading, chooseQuestion, chooseMove, chooseHide, rank };

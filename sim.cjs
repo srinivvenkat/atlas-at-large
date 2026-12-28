@@ -1,8 +1,8 @@
-// node sim.cjs [noise] [games] [map] [start stop, start stop] : the computer hunts for every hiding stop, to see how long
+// node sim.cjs [sharp|relaxed|careless] [games] [map] [start stop, start stop] : the computer hunts for every hiding stop, to see how long
 // rounds last and whether some stops are too good. Give stop names to compare places for the seeker to start.
 const { MAPS } = require('./src/maps.js'), E = require('./src/engine.js');
-const [noise = E.SKILL.sharp, games = 60, id, starts] = process.argv.slice(2);
-const RULES = { ...E.RULES, ...JSON.parse(process.env.RULES || '{}') };
+const [skill = 'sharp', games = 60, id, starts] = process.argv.slice(2);
+const RULES = { ...E.RULES, ...E.rulesFor(process.env.EDGE), ...JSON.parse(process.env.RULES || '{}') };
 let seed = 7; const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 function link(a, b) { const A = mean(a), B = mean(b); let p = 0, q = 0, r = 0; a.forEach((x, i) => { p += (x - A) * (b[i] - B); q += (x - A) ** 2; r += (b[i] - B) ** 2; }); return (p / Math.sqrt(q * r)).toFixed(2); } // correlation
@@ -12,13 +12,14 @@ for (const map of MAPS.filter(m => !id || m.id === id)) {
     const w = { ...base, start: base.st.find(s => s.name === name).id }, all = []; let away = 0, dry = 0, turns = 0;
     const stops = E.hidingSpots(w, RULES).map(h => {
       const t = Array.from({ length: +games }, () => {
-        const r = E.newRound(w, RULES, h, rnd);
+        const r = E.newRound(w, RULES, h, rnd), how = E.SKILL[skill]; let mind = r.cand;
+        const learn = () => { mind = E.remember(w, r, mind, how, rnd); if (r.cand.some(c => !mind.includes(c))) throw Error('the computer lost a possible stop'); };
         while (!r.over) {
           if (r.turn > 500) throw Error('a round that never ends');
-          const q = E.chooseQuestion(w, r, rnd, +noise); turns++; if (!q && r.cand.length > 1) dry++; E.ask(w, r, q?.i, q?.q); E.hiderPlays(w, r, rnd);
+          const q = E.chooseQuestion(w, { ...r, cand: mind }, rnd, how); turns++; if (!q && r.cand.length > 1) dry++; E.ask(w, r, q?.i, q?.q); E.hiderPlays(w, r, rnd, RULES); if (q) learn();
           if (!r.cand.includes(r.hider)) throw Error('clues ruled out the hider');
-          if (!E.travel(w, r, RULES, 0, E.chooseMove(w, r, 0, rnd, +noise), rnd)) throw Error('illegal move');
-          if (r.step === 'slip') { const s = E.chooseSlip(w, r, rnd); if (s.to !== r.hider) away++; if (!E.slip(w, r, RULES, s.to, s.hidden)) throw Error('illegal getaway'); }
+          if (!E.travel(w, r, RULES, 0, E.chooseMove(w, { ...r, cand: mind }, 0, rnd, how), rnd)) throw Error('illegal move'); if (!r.over) learn();
+          if (r.step === 'slip') { const s = E.chooseSlip(w, r, rnd); if (s.to !== r.hider) away++; if (!E.slip(w, r, RULES, s.to, s.hidden)) throw Error('illegal getaway'); learn(); }
         }
         return r.over.turn + r.over.bonus;
       });

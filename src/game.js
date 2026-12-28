@@ -9,30 +9,38 @@ $('#qhelp').innerHTML = Object.entries(HELP).map(([a, b]) => `<li><b>${a}:</b> $
 /* setup */
 const PLAY = { seek: ['Seek', 'Find the computer'], hide: ['Hide', 'The computer looks for you'], both: ['Both', 'One round each'], group: ['Two players', 'Pass one device back and forth'], online: ['Online', 'Invite a friend with a code or a link'] };
 const SOLO = { seek: [['Computer', false], ['You', true]], hide: [['You', true], ['Computer', false]], both: [['Computer', false], ['You', true]] };
-let cfg = { nick: '', mode: 'seek', map: 'london', skill: 'relaxed', players: [{ name: 'Player 1' }, { name: 'Player 2' }] };
-try { const c = JSON.parse(localStorage.getItem('atlas-at-large')); if (c && MAPS.some(m => m.id === c.map) && c.players?.length === 2) cfg = { ...cfg, ...c }; if (!PLAY[cfg.mode]) cfg.mode = 'seek'; } catch { /* storage is optional */ }
+// Playing the computer, a level tilts the rules for or against you and sets how well the computer seeks. Two people pick the tilt itself.
+const LEVELS = { easy: { name: 'Easy', skill: 'careless', text: 'The computer makes plenty of mistakes when it seeks.' }, normal: { name: 'Normal', skill: 'relaxed', text: 'The computer makes some mistakes when it seeks.' }, hard: { name: 'Hard', skill: 'sharp', text: 'The computer seeks as well as it can.' } };
+const EDGES = { hider: 'Help the hider', even: 'Even', seeker: 'Help the seeker' };
+const NTH = { 3: 'third', 4: 'fourth', 5: 'fifth' }, COUNT = { 2: 'two', 3: 'three' };
+const edgeOf = (level, youHide) => level === 'normal' ? 'even' : (level === 'easy') === youHide ? 'hider' : 'seeker';
+const edgeText = edge => { const x = rulesFor(edge); return `The hider can slip away after every ${NTH[x.slip]} turn${x.no ? ', and draws an extra card for each No' : ''}${x.again > RULES.again ? `, and the seeker then gets ${COUNT[x.again]} used-up questions back instead of ${COUNT[RULES.again]}` : ''}.`; };
+const levelText = () => cfg.mode === 'group' ? edgeText(cfg.edge) : cfg.mode === 'both' ? `${cfg.level === 'normal' ? 'The rules are the same in both rounds.' : `The rules lean ${cfg.level === 'easy' ? 'your way' : 'against you'} in both rounds.`} ${LEVELS[cfg.level].text}` : `${edgeText(edgeOf(cfg.level, cfg.mode === 'hide'))}${cfg.mode === 'hide' ? ' ' + LEVELS[cfg.level].text : ''}`;
+const options = (list, on) => Object.entries(list).map(([k, v]) => `<option value="${k}"${k === on ? ' selected' : ''}>${v.name || v}</option>`).join('');
+let cfg = { nick: '', mode: 'seek', map: 'london', level: 'normal', edge: 'even', players: [{ name: 'Player 1' }, { name: 'Player 2' }] };
+try { const c = JSON.parse(localStorage.getItem('atlas-at-large')); if (c && MAPS.some(m => m.id === c.map) && c.players?.length === 2) cfg = { ...cfg, ...c }; if (!PLAY[cfg.mode]) cfg.mode = 'seek'; if (c?.skill === 'sharp' && !c.level) cfg.level = 'hard'; delete cfg.skill; if (!LEVELS[cfg.level]) cfg.level = 'normal'; if (!EDGE[cfg.edge]) cfg.edge = 'even'; } catch { /* storage is optional */ }
 const save = () => { try { localStorage.setItem('atlas-at-large', JSON.stringify(cfg)); } catch { /* storage is optional */ } };
 $('#maps').innerHTML = MAPS.map(m => `<button class="mapcard" data-map="${m.id}"><svg viewBox="0 0 ${m.width} ${m.height}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${baseSvg(world(m.id), 'land-' + m.id, false)}${linesSvg(world(m.id), linkList(world(m.id)))}</svg><div><b>${m.name}</b><small>${m.kind}, ${m.size}</small></div></button>`).join('');
 function drawSetup() {
   document.querySelectorAll('.mapcard').forEach(b => b.setAttribute('aria-pressed', b.dataset.map === cfg.map));
   $('#modes').innerHTML = Object.entries(PLAY).map(([k, [a, b]]) => `<button data-mode="${k}" aria-pressed="${cfg.mode === k}"><b>${a}</b><small>${b}</small></button>`).join('');
-  $('#group').hidden = cfg.mode !== 'group'; $('#skillRow').hidden = cfg.mode === 'seek' || cfg.mode === 'online'; $('#online').hidden = cfg.mode !== 'online';
+  $('#group').hidden = cfg.mode !== 'group'; $('#levelRow').hidden = cfg.mode === 'online'; $('#online').hidden = cfg.mode !== 'online';
   const back = Net.saved(); $('#rejoin').hidden = !back; if (back) $('#rejoin').textContent = `Back to game ${back.code}`;
   $('#start').textContent = cfg.mode === 'online' ? 'Create a game' : 'Start';
   $('#players').innerHTML = cfg.players.map((p, i) => `<div class="player"><b>${i + 1}</b><input id="name${i}" data-i="${i}" maxlength="18" aria-label="Name of player ${i + 1}" value="${esc(p.name)}"></div>`).join('');
-  $('#skill').value = cfg.skill;
+  $('#level').innerHTML = cfg.mode === 'group' ? options(EDGES, cfg.edge) : options(LEVELS, cfg.level); $('#levelText').textContent = levelText();
   save();
 }
 $('#setup').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.mode) cfg.mode = b.dataset.mode;
   else if (b.dataset.map) cfg.map = b.dataset.map;
-  else if (b.id === 'start') return cfg.mode === 'online' ? online('host', { map: cfg.map }) : startMatch();
+  else if (b.id === 'start') return cfg.mode === 'online' ? online('host', { map: cfg.map, edge: cfg.edge }) : startMatch();
   else if (b.id === 'join') return joinOnline($('#code').value); else if (b.id === 'rejoin') return online('resume'); else return;
   drawSetup();
 });
 $('#players').addEventListener('input', e => { cfg.players[e.target.dataset.i].name = e.target.value; save(); });
-$('#skill').addEventListener('change', e => { cfg.skill = e.target.value; save(); });
+$('#level').addEventListener('change', e => { cfg[cfg.mode === 'group' ? 'edge' : 'level'] = e.target.value; $('#levelText').textContent = levelText(); save(); });
 document.addEventListener('click', e => { if (e.target.closest('[data-rules]')) $('#rules').showModal(); });
 $('#closeRules').onclick = () => $('#rules').close();
 
@@ -42,7 +50,7 @@ const is = (i, you, other) => (G.net ? i === G.me : cfg.mode !== 'group' && G.pl
 const name = i => G.players[i].name.trim() || 'Player ' + (i + 1);
 function startMatch() {
   const w = world(cfg.map);
-  G = { w, rules: { ...RULES, bonus: cfg.mode === 'both' || cfg.mode === 'group' }, solo: cfg.mode === 'seek' || cfg.mode === 'hide', players: SOLO[cfg.mode]?.map(([name, human]) => ({ name, human })) || cfg.players.map(p => ({ ...p, human: true })), skill: SKILL[cfg.skill], turnOf: 0, results: [], auto: true, id: Math.random() };
+  G = { w, solo: cfg.mode === 'seek' || cfg.mode === 'hide', players: SOLO[cfg.mode]?.map(([name, human]) => ({ name, human })) || cfg.players.map(p => ({ ...p, human: true })), skill: SKILL[LEVELS[cfg.level].skill], turnOf: 0, results: [], auto: true, id: Math.random() };
   $('#setup').hidden = true; $('#game').hidden = false;
   view?.destroy(); view = new MapView($('#map'), w, pick); G.frame = '';
   startRound();
@@ -50,7 +58,7 @@ function startMatch() {
 function startRound() {
   Object.assign(G, { resume: null, getaway: false, phase: 'hide', r: null, sel: null, q: null, tab: null, active: 0, marks: new Set(), hurry: false }); $('#info').hidden = true;
   const hider = G.players[G.turnOf], seeker = G.players[1 - G.turnOf];
-  G.watch = !seeker.human;
+  G.watch = !seeker.human; G.rules = { ...rulesFor(cfg.mode === 'group' ? cfg.edge : edgeOf(cfg.level, hider.human)), bonus: !G.solo };
   if (!hider.human) return begin(chooseHide(G.w, G.rules));
   if (!G.watch) return pass(`${name(G.turnOf)} hides next`, `${name(1 - G.turnOf)}, look away.`, `I'm ${name(G.turnOf)}`, draw);
   draw();
@@ -70,22 +78,23 @@ function pass(title, text, button, then) {
 function hiderTurn() { return new Promise(f => { G.resume = f; hiderStep(); }); }
 function hiderStep() {
   const { r, w } = G;
-  if (!G.players[G.turnOf].human || G.hurry) hiderPlays(w, r);
-  else if (r.step === 'reply' && !r.hand.includes('veto')) reply(w, r, false);
+  if (!G.players[G.turnOf].human || G.hurry) hiderPlays(w, r, Math.random, G.rules);
+  else if (r.step === 'reply' && !r.hand.includes('veto')) reply(w, r, false, G.rules);
   if (r.step !== 'reply') G.q = null;
   draw();
   if (r.step === 'move') { const f = G.resume; G.resume = null; f?.(); }
 }
 async function computerTurn() {
   const id = G.id, r = G.r, w = G.w, wait = ms => new Promise(f => setTimeout(f, G.hurry ? 0 : ms)), gone = () => G.id !== id || G.r !== r;
+  let mind = r.cand; const learn = () => { mind = remember(w, r, mind, G.skill); }, seen = () => ({ ...r, cand: mind }); // what the computer believes; the map stays exact
   await wait(900);
   while (!r.over && !gone()) {
-    const c = chooseQuestion(w, r, Math.random, G.skill), n = r.log.length;
+    const c = chooseQuestion(w, seen(), Math.random, G.skill), n = r.log.length;
     if (c) { G.active = c.i; ask(w, r, c.i, c.q); G.q = c.q; draw(); await wait(1100); if (gone()) return; } else ask(w, r, 0, null);
     await hiderTurn(); if (gone()) return;
-    if (r.log.length > n) await wait(1700); if (gone()) return;
-    travel(w, r, G.rules, 0, chooseMove(w, r, 0, Math.random, G.skill)); draw(); await wait(1000); if (gone()) return;
-    if (r.step === 'slip') { G.sel = null; await new Promise(f => { G.resume = f; G.hurry ? slipAway() : draw(); }); if (gone()) return; await wait(900); if (gone()) return; }
+    if (r.log.length > n) { learn(); await wait(1700); } if (gone()) return;
+    travel(w, r, G.rules, 0, chooseMove(w, seen(), 0, Math.random, G.skill)); learn(); draw(); await wait(1000); if (gone()) return;
+    if (r.step === 'slip') { G.sel = null; await new Promise(f => { G.resume = f; G.hurry ? slipAway() : draw(); }); if (gone()) return; learn(); await wait(900); if (gone()) return; }
   }
   if (!gone()) finish();
 }
@@ -165,7 +174,7 @@ const headRow = (title, extra = '') => `<div class="head"><h2>${title}</h2>${ext
 function sheet() {
   const { r, w } = G, m = w.map;
   if (G.net && G.phase === 'hide' && G.me !== G.turnOf) return `<h2>${who()} is hiding</h2><p>You start looking as soon as they have picked a stop.</p>${away()}`;
-  if (G.phase === 'hide') return `<h2>${is(G.turnOf, 'Pick a hiding place', who() + ', pick a hiding place')}</h2>${G.sel == null ? `<p>Tap a yellow stop. After every fourth turn you can slip away.</p>` : `<div class="end">${act('ok', 'Hide in ' + esc(w.st[G.sel].name), 'go wide')}</div>`}`;
+  if (G.phase === 'hide') return `<h2>${is(G.turnOf, 'Pick a hiding place', who() + ', pick a hiding place')}</h2>${G.sel == null ? `<p>Tap a yellow stop. After every ${NTH[G.rules.slip]} turn you can slip away.</p>` : `<div class="end">${act('ok', 'Hide in ' + esc(w.st[G.sel].name), 'go wide')}</div>`}`;
   if (G.phase === 'done') {
     const o = r.over, at = esc(w.st[r.hider].name), t = G.turnOf, win = rank(G.results)[0], tie = G.results.some(x => x !== win && x.turn + x.bonus === win.turn + win.bonus);
     const lead = G.solo && cfg.mode === 'seek' ? `The computer was at ${at}${new Set(r.trail).size > 1 ? `, after hiding at ${esc(w.st[r.trail[0]].name)}` : ''}` : `${is(t, 'You were', who() + ' was')} found at ${at} on turn ${o.turn}`;
@@ -180,7 +189,7 @@ function sheet() {
       const { i } = r.pending, q = question(w, r.pending.q), p = r.pieces[i], a = q.answer(w, r.hider, p), left = r.cand.filter(c => q.answer(w, c, p) === a).length;
       return `<h2>${esc(q.text(w, p))}</h2><p>The seeker asks from ${esc(w.st[p.at].name)}.${G.watch ? ` Answering leaves ${left} of ${r.cand.length} stops.` : ` ${who()}, you can refuse.`}</p><div class="row end">${act('answer', G.watch ? 'Answer: ' + a : 'Answer', 'go')}${act('veto', 'Veto', 'pow')}</div>`;
     }
-    if (r.step === 'keep') return `<div class="head"><h2>${head('keep one card')}</h2>${lastAnswer()}</div><div class="cards">${r.offer.map((c, k) => cardHtml(c, `data-keep="${k}"`)).join('')}</div>`;
+    if (r.step === 'keep') return `<div class="head"><h2>${head('keep one card')}</h2>${lastAnswer()}</div>${G.rules.no && r.log.at(-1).drew > 2 ? `<p class="hint">Answering No also earned you <b>${cardOf(r.hand.at(-1)).name}</b>.</p>` : ''}<div class="cards">${r.offer.map((c, k) => cardHtml(c, `data-keep="${k}"`)).join('')}</div>`;
     return `<div class="head"><h2>${head('play a curse?')}</h2>${act('hold', 'Not now', 'plain')}</div><div class="cards">${r.hand.filter((c, k) => playable(r, c) && r.hand.indexOf(c) === k).map(c => cardHtml(c, `data-play="${c}"`)).join('')}</div>`;
   }
   if (fleeing()) { // the hider's chance to move
@@ -203,7 +212,7 @@ function sheet() {
     return headRow(here, act('skip', 'Skip', 'plain')) + `<div class="tabs">${Object.entries(TABS).map(([g, [, icon]]) => `<button data-tab="${g}" aria-pressed="${tab === g}"${w.questions.some(q => q.group === g && canAsk(w, r, p, q)) ? '' : ' disabled'}><svg viewBox="0 0 24 24">${icon}</svg>${tabName(g)}</button>`).join('')}</div>`
       + (!tab ? `<p class="hint">${slipNews() || 'What do you want to ask about?'} ${repeats()}</p>` : `<div class="opts3${list.length > 6 ? ' many lots' : list.length > 4 ? ' many' : ''}">${list.map(q => { const ok = canAsk(w, r, p, q); return `<button data-q="${q.id}" aria-pressed="${G.q === q}"${ok ? '' : ' disabled'}>${q.line == null ? '' : `<i style="background:${w.map.lines[q.line].color}"></i>`}${q.name.replace(list.length > 4 ? / (line|Express)$/ : / line$/, '')}${ok ? (usesLeft(r, q) < 1 ? '<small>Repeat</small>' : '') : !spare(r, q) || cursed(r, q) || !q.why ? '' : `<small>${q.why}</small>`}</button>`; }).join('')}</div>`)
       + (tab === 'Surroundings' && !G.q ? `<p class="hint">${placeOf(p.at)}</p>` : colourKey(G.q, p.at))
-      + (G.q ? `<div class="askrow"><p>${esc(G.q.text(w, p))}<small>The hider ${G.q.pay > 1 ? 'draws 2 cards, keeps 1' : 'draws 1 card'}</small></p>${act('ask', 'Ask', 'go')}</div>` : '');
+      + (G.q ? `<div class="askrow"><p>${esc(G.q.text(w, p))}<small>The hider ${G.q.pay > 1 ? 'draws 2 cards, keeps 1' : 'draws 1 card'}${G.rules.no && G.q.yn ? ', 1 more for a No' : ''}</small></p>${act('ask', 'Ask', 'go')}</div>` : '');
   }
   const how = G.sel == null ? null : moves(w, r, p).get(G.sel), stuck = !moves(w, r, p).size, gone = ruledOut();
   return headRow(here, act('stay', 'Stay', stuck ? 'go' : 'plain')) + lastAnswer() + (how ? `<div class="end">${act('ok', `Go to ${esc(w.st[G.sel].name)}<small>${gone.has(G.sel) ? 'Ruled out' : 'The hider could be here'}. ${esc([...how].join(', '))}</small>`, 'go wide')}</div>` : stuck ? `<p class="hint">Missed the connection. Stay put this turn.</p>` : `<p class="hint">Tap a stop to travel there.</p><p class="keys"><span><i></i>Could be here</span><span><i class="no"></i>Ruled out</span></p>`);
@@ -227,7 +236,7 @@ function open(what) { // everything that is not needed for the current step
   const d = $('#drawer'); if (!d.open) d.showModal();
 }
 // The time to beat: the first hider's in a match, or your own best on this map when playing alone.
-const recordKey = () => [cfg.map, cfg.mode, cfg.mode === 'hide' ? cfg.skill : ''].join(), records = () => Net.store('atlas-best-2') || {};
+const recordKey = () => [cfg.map, cfg.mode, cfg.mode === 'seek' && cfg.level === 'normal' ? '' : cfg.level].join(), records = () => Net.store('atlas-best-2') || {};
 const toBeat = () => { const x = G.solo ? +records()[recordKey()] : G.results[0] && G.results[0].turn + G.results[0].bonus; return x ? `${G.solo ? 'Your best' : 'To beat'}: turn ${x}` : ''; };
 function draw() {
   const { r, w } = G, m = w.map, turn = r ? (r.over ? r.over.turn : r.turn) : 0, clues = r?.log.filter(l => l.type === 'ask').length;
@@ -264,8 +273,8 @@ $('#game').addEventListener('click', e => {
     case 'clues': return open('clues');
     case 'hand': return open('cards');
     case 'menu': return open('menu');
-    case 'answer': reply(w, r, false); return hiderStep();
-    case 'veto': reply(w, r, true); return hiderStep();
+    case 'answer': reply(w, r, false, G.rules); return hiderStep();
+    case 'veto': reply(w, r, true, G.rules); return hiderStep();
     case 'hold': playCard(r, null); return hiderStep();
     case 'ok': return confirmStop();
     case 'stay': return confirmStop(true);
@@ -305,13 +314,13 @@ function drawLobby() {
   const half = typing && [typing.value, typing.selectionStart];
   el.innerHTML = `<div class="box"><p>Game code</p><p class="code">${m.code}</p><div class="row"><button class="go" id="share">Invite a friend</button><button id="copy">Copy ${link ? 'link' : 'code'}</button></div></div>
     <div class="box"><h2>Players</h2><label class="note" for="nick">Your name</label><input id="nick" maxlength="18" autocomplete="nickname" value="${esc(m.players[m.me].name)}"><ul class="people">${m.players.map((p, i) => `<li class="${p.online ? '' : 'off'}">${esc(p.name)}<small>${[i === m.me ? 'you' : '', i === 0 ? 'host' : '', p.online ? '' : 'offline'].filter(Boolean).join(', ')}</small></li>`).join('')}</ul><p class="note">You take turns to hide. The host hides first.</p></div>
-    <div class="box"><h2>${esc(map.name)}</h2>${host ? `<div class="set"><label for="lmap">Map</label><select id="lmap">${MAPS.map(x => `<option value="${x.id}"${x === map ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div><p class="note">The game runs on your device, so keep it open while you play.</p>` : '<p>The host picks the map.</p>'}</div>
+    <div class="box"><h2>${esc(map.name)}</h2>${host ? `<div class="set"><label for="lmap">Map</label><select id="lmap">${MAPS.map(x => `<option value="${x.id}"${x === map ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div><div class="set"><label for="ledge">Rules</label><select id="ledge">${options(EDGES, m.cfg.edge)}</select></div><p class="note">${edgeText(m.cfg.edge)}</p><p class="note">The game runs on your device, so keep it open while you play.</p>` : `<p>${edgeText(m.cfg.edge)}</p><p class="note">The host picks the map and the rules.</p>`}</div>
     <div class="start">${host ? `<button class="go" id="lstart"${m.players.length < 2 ? ' disabled' : ''}>${m.players.length < 2 ? 'Waiting for a player' : 'Start'}</button>` : '<p class="wait">Waiting for the host to start.</p>'}<button class="plain" id="lleave">Leave</button></div>`;
   if (half) { const n = $('#nick'); n.value = half[0]; n.focus(); n.setSelectionRange(half[1], half[1]); }
 }
 $('#lobby').addEventListener('change', e => {
   if (e.target.id === 'nick') { cfg.nick = e.target.value.trim(); save(); e.target.blur(); return Net.rename(cfg.nick); }
-  const c = { ...room.cfg }; if (e.target.id === 'lmap') { c.map = e.target.value; } Net.send({ t: 'cfg', cfg: c });
+  const c = { ...room.cfg }; if (e.target.id === 'lmap') c.map = e.target.value; if (e.target.id === 'ledge') c.edge = e.target.value; Net.send({ t: 'cfg', cfg: c });
 });
 $('#lobby').addEventListener('click', async e => {
   const id = e.target.closest('button')?.id, link = Net.link(room?.code), text = `Play Atlas at Large with me. The code is ${room?.code}.`;
@@ -325,7 +334,7 @@ function drawMatch(m) {
   if (!G || G.w !== w) { $('#setup').hidden = true; $('#lobby').hidden = true; $('#game').hidden = false; view?.destroy(); view = new MapView($('#map'), w, pick); G = { net: true, auto: true, marks: new Set(), frame: '' }; }
   if (G.round !== m.round || G.phase !== m.phase) { Object.assign(G, { sel: null, q: null, tab: null }); if (G.round !== m.round) Object.assign(G, { active: 0, marks: new Set(), frame: '' }); if ($('#drawer').open) $('#drawer').close(); }
   const was = G.r, mine = m.me === m.turnOf;
-  Object.assign(G, { w, r, me: m.me, turnOf: m.turnOf, nextUp: m.nextUp, round: m.round, players: m.players.map(p => ({ ...p, human: true })), results: m.results, last: m.last, phase: m.phase, rules: RULES, watch: mine, resume: mine });
+  Object.assign(G, { w, r, me: m.me, turnOf: m.turnOf, nextUp: m.nextUp, round: m.round, players: m.players.map(p => ({ ...p, human: true })), results: m.results, last: m.last, phase: m.phase, rules: rulesFor(m.cfg.edge), watch: mine, resume: mine });
   if (r) {
     if (r.pending) { G.q = question(w, r.pending.q); G.active = r.pending.i; } else if (r.step !== 'ask' || was?.step !== 'ask' || mine) G.q = null;
     if (r.step === 'move' && r.pieces[G.active].moved) { G.active = Math.max(0, r.pieces.findIndex(p => !p.moved)); G.sel = null; }
