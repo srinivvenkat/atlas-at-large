@@ -98,7 +98,7 @@ class MapView {
     this.fog = svg.querySelector('#fog'); this.near = svg.querySelector('#near'); this.rings = svg.querySelector('#rings'); this.pieces = svg.querySelector('#pieces');
     this.fog.innerHTML = world.st.map((s, i) => `<path d="${pathOf(world.cells[i])}" fill="#cfd3ca" stroke="#cfd3ca" stroke-width=".6" hidden/>`).join('');
     const g = svg.querySelector('#stops');
-    g.innerHTML = world.st.map((s, i) => `<g class="stop" data-i="${i}"><circle class="hit" r="19"/><circle class="halo" r="14"/><circle class="dot" r="5.5"/><text class="label">${esc(s.name)}</text></g>`).join('');
+    g.innerHTML = world.st.map((s, i) => `<g class="stop" data-i="${i}"><circle class="hit" r="19"/><circle class="halo" r="14"/><circle class="dot" r="5.5"/><text class="num" y="4.5"></text><text class="label">${esc(s.name)}</text></g>`).join('');
     this.stops = [...g.children]; this.show = {};
     this.fit(); this.wire();
   }
@@ -178,7 +178,7 @@ class MapView {
     this.pieces.innerHTML = (sh.tokens || []).map(p => `<g transform="translate(${p.x + p.dx * k} ${p.y - 3 * k}) scale(${k * (p.big ? 1.2 : .95)})" pointer-events="none">${pawn(p.color, p.hider)}</g>`).join('');
   }
   // can: Set of stops to choose from, out: Set of ruled-out stops, sel: stop, tokens: [{at,color,hider}],
-  // from: stop whose links are drawn strongly, layer: 'terrain' | 'density', ring: {at,km}, split: {at,axis} or {a,b},
+  // from: stop whose links are drawn strongly, layer: 'terrain' shows the land in full colour, tags: [{color, text}] for each stop, ring: {at,km}, gone: mark ruled-out stops among `can`, split: {at,axis} or {a,b},
   // line: place in map.lines of a line to light up, glow: Set of stops to light up
   update(show) {
     this.show = show; const st = this.world.st, seen = {}, m = this.world.map, v = 'vector-effect="non-scaling-stroke"';
@@ -188,10 +188,11 @@ class MapView {
     show.lit = line && new Set([...line.stops].filter(i => !show.out?.has(i))); // stops on it where the hider could be
     this.svg.dataset.layer = line ? 'line' : show.layer || ''; if (line) this.svg.style.setProperty('--lit', line.color);
     this.stops.forEach((g, i) => {
-      const can = show.can?.has(i), out = !!show.out?.has(i), dot = g.querySelector('.dot');
-      g.classList.toggle('can', !!can); g.classList.toggle('out', out); g.classList.toggle('on', !!line?.stops.has(i)); g.classList.toggle('sel', show.sel === i);
-      dot.setAttribute('r', show.layer === 'density' && !out ? 2 + st[i].density * 2.2 : can || show.lit?.has(i) ? 8 : out ? 3 : 5.5);
-      if (can) { g.setAttribute('tabindex', 0); g.setAttribute('role', 'button'); g.setAttribute('aria-label', st[i].name); } else { g.removeAttribute('tabindex'); g.removeAttribute('role'); }
+      const can = show.can?.has(i), out = !!show.out?.has(i), gone = !!(can && out && show.gone), dot = g.querySelector('.dot'), tag = !out && show.tags?.[i], num = g.querySelector('.num');
+      dot.style.fill = tag ? tag.color : ''; num.textContent = tag ? tag.text : ''; num.style.fill = tag && ['#fff', '#ffd23f'].includes(tag.color) ? '' : '#fff';
+      g.classList.toggle('can', !!can); g.classList.toggle('out', out); g.classList.toggle('gone', gone); g.classList.toggle('on', !!line?.stops.has(i)); g.classList.toggle('sel', show.sel === i);
+      dot.setAttribute('r', tag ? (tag.text ? 9 : 7) : gone ? 6 : can || show.lit?.has(i) ? 8 : out ? 3 : 5.5);
+      if (can) { g.setAttribute('tabindex', 0); g.setAttribute('role', 'button'); g.setAttribute('aria-label', st[i].name + (gone ? ', ruled out' : '')); } else { g.removeAttribute('tabindex'); g.removeAttribute('role'); }
       this.fog.children[i].toggleAttribute('hidden', !out); this.fog.children[i].style.display = out ? '' : 'none';
     });
     this.near.innerHTML = line ? linesSvg(this.world, line.links, true) : show.from == null ? '' : linesSvg(this.world, this.world.links2.filter(l => (l.a === show.from || l.b === show.from) && (!show.can || show.can.has(l.a === show.from ? l.b : l.a))), true);

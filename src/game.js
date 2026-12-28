@@ -145,6 +145,22 @@ const DOTS = [[], [5], [1, 9], [1, 5, 9], [1, 3, 7, 9], [1, 3, 5, 7, 9], [1, 3, 
 const dieFace = n => `<svg class="die" viewBox="0 0 24 24" role="img" aria-label="You rolled ${n}"><rect x="1.5" y="1.5" width="21" height="21" rx="5"/>${DOTS[n].map(d => `<circle cx="${6 + (d - 1) % 3 * 6}" cy="${6 + Math.floor((d - 1) / 3) * 6}" r="2"/>`).join('')}</svg>`;
 const repeats = () => G.r.again ? `You can repeat ${G.r.again === 1 ? 'one question' : G.r.again + ' questions'} you have used up.` : '';
 const slipNews = () => { const l = G.r.log.at(-1); return l?.type !== 'slip' ? '' : l.dir === null ? 'The hider stayed where they are.' : l.dir ? `${arrow(l.dir)}<b>The hider slipped away to the ${COMPASS[l.dir]}</b>, one to three legs.` : '<b>The hider slipped away and hid which way they went.</b>'; };
+// Stops the hider cannot be at: worked out from the clues, or the ones you faded yourself if you turned that help off.
+const ruledOut = () => G.auto || G.watch ? new Set(G.w.st.map(s => s.id).filter(i => !G.r.cand.includes(i))) : G.marks;
+const stopsLeft = () => { if (G.phase !== 'seek' || G.watch || fleeing()) return ''; const n = G.w.st.length - ruledOut().size; return `<p class="left"><b>${n}</b> ${n === 1 ? 'stop' : 'stops'} still possible</p>`; };
+// Terrain, density and water can't be read off a plain map, so a question about one of them colours every stop by how it
+// compares with the seeker's own. Returns the colours of the stops and what each colour means.
+const HOT = '#d93a2b', COLD = '#2f6fb5', SAME = '#ffd23f', PLAIN = '#fff';
+function compare(q, at) {
+  const { w } = G, here = w.st[at], km = w.toWater[at], far = km < 10 ? km.toFixed(1) : Math.round(km);
+  const [key, of] = q?.id === 'terrain' ? [[[SAME, `${w.map.terrain[here.terrain]}, like you`], [PLAIN, 'Other terrain']], s => s.terrain === here.terrain ? 0 : 1]
+    : q?.id === 'density' ? [[[HOT, 'Busier'], [SAME, `Same, ${here.density}`], [COLD, 'Quieter']], s => 1 - Math.sign(s.density - here.density)]
+    : q?.id === 'water' ? [[[COLD, `Nearer, under ${far} km`], [PLAIN, 'As far or farther']], s => w.toWater[s.id] < km ? 0 : 1] : [];
+  return key && { key, tags: w.st.map(s => ({ color: key[of(s)][0], text: q.id === 'density' ? s.density : '' })) };
+}
+const colourKey = (q, at) => { const c = compare(q, at); return c ? `<p class="keys">${c.key.map(([color, label]) => `<span><i style="background:${color}"></i>${esc(label)}</span>`).join('')}</p>` : ''; };
+// The seeker's own stop, in the terms the place questions use.
+const placeOf = i => { const { w } = G, s = w.st[i], km = w.toWater[i]; return `You are at: <b>${esc(w.map.terrain[s.terrain])}</b>, <b>density ${s.density}</b> of 5${km ? `, <b>${km < 10 ? km.toFixed(1) : Math.round(km)} km</b> from ${esc(w.map.waterWord)}` : ''}.`; };
 const headRow = (title, extra = '') => `<div class="head"><h2>${title}</h2>${extra}</div>`;
 function sheet() {
   const { r, w } = G, m = w.map;
@@ -177,7 +193,7 @@ function sheet() {
   if (G.watch) {
     const l = r.log.at(-1), n = r.cand.length, left = `<p>${n === 1 ? 'Only one possible stop left.' : n + ' possible stops left.'}</p>`;
     const title = G.q ? esc(G.q.text(w, r.pieces[G.active])) : !l ? 'The seeker is setting off' : l.type === 'ask' ? `${esc(l.name)}: ${l.answer}` : l.type === 'card' ? `You played ${cardOf(l.card).name}` : l.type === 'slip' ? (l.dir === null ? 'You stayed' : 'You slipped away') : `The seeker ${l.from === l.to ? 'stays at' : 'goes to'} ${esc(w.st[l.to].name)}`;
-    return `<h2>${title}</h2>${G.q ? `<p>The seeker asks from ${esc(w.st[r.pieces[G.active].at].name)}.</p>` : left}${G.net ? `<p class="hint">The seeker is ${r.step === 'ask' ? 'choosing a question' : 'travelling'}.</p>${away()}` : `<div class="row end">${act('hurry', 'Skip to the result', 'plain', G.hurry)}</div>`}`;
+    return `<h2>${title}</h2>${G.q ? `<p>The seeker asks from ${esc(w.st[r.pieces[G.active].at].name)}.</p>${colourKey(G.q, r.pieces[G.active].at)}` : left}${G.net ? `<p class="hint">The seeker is ${r.step === 'ask' ? 'choosing a question' : 'travelling'}.</p>${away()}` : `<div class="row end">${act('hurry', 'Skip to the result', 'plain', G.hurry)}</div>`}`;
   }
   if (G.net && ['reply', 'keep', 'card'].includes(r.step)) return (r.step === 'reply' ? `<h2>${esc(G.q.text(w, r.pieces[G.active]))}</h2><p>Waiting for ${who()} to answer.</p>` : `<h2>${who()} is choosing a card</h2>${lastAnswer()}`) + away();
   const p = r.pieces[G.active], here = `${r.step === 'ask' ? 'Your question' : 'Your move'}<small>at ${esc(w.st[p.at].name)}</small>`;
@@ -186,10 +202,11 @@ function sheet() {
     const tab = G.tab, list = w.questions.filter(q => q.group === tab && (q.line == null || q.ok(w, p)));
     return headRow(here, act('skip', 'Skip', 'plain')) + `<div class="tabs">${Object.entries(TABS).map(([g, [, icon]]) => `<button data-tab="${g}" aria-pressed="${tab === g}"${w.questions.some(q => q.group === g && canAsk(w, r, p, q)) ? '' : ' disabled'}><svg viewBox="0 0 24 24">${icon}</svg>${tabName(g)}</button>`).join('')}</div>`
       + (!tab ? `<p class="hint">${slipNews() || 'What do you want to ask about?'} ${repeats()}</p>` : `<div class="opts3${list.length > 6 ? ' many lots' : list.length > 4 ? ' many' : ''}">${list.map(q => { const ok = canAsk(w, r, p, q); return `<button data-q="${q.id}" aria-pressed="${G.q === q}"${ok ? '' : ' disabled'}>${q.line == null ? '' : `<i style="background:${w.map.lines[q.line].color}"></i>`}${q.name.replace(list.length > 4 ? / (line|Express)$/ : / line$/, '')}${ok ? (usesLeft(r, q) < 1 ? '<small>Repeat</small>' : '') : !spare(r, q) || cursed(r, q) || !q.why ? '' : `<small>${q.why}</small>`}</button>`; }).join('')}</div>`)
+      + (tab === 'Surroundings' && !G.q ? `<p class="hint">${placeOf(p.at)}</p>` : colourKey(G.q, p.at))
       + (G.q ? `<div class="askrow"><p>${esc(G.q.text(w, p))}<small>The hider ${G.q.pay > 1 ? 'draws 2 cards, keeps 1' : 'draws 1 card'}</small></p>${act('ask', 'Ask', 'go')}</div>` : '');
   }
-  const how = G.sel == null ? null : moves(w, r, p).get(G.sel), stuck = !moves(w, r, p).size;
-  return headRow(here, act('stay', 'Stay', stuck ? 'go' : 'plain')) + lastAnswer() + (how ? `<div class="end">${act('ok', `Go to ${esc(w.st[G.sel].name)}<small>${esc([...how].join(', '))}</small>`, 'go wide')}</div>` : stuck ? `<p class="hint">Missed the connection. Stay put this turn.</p>` : `<p class="hint">Tap a yellow stop to travel there.</p>`);
+  const how = G.sel == null ? null : moves(w, r, p).get(G.sel), stuck = !moves(w, r, p).size, gone = ruledOut();
+  return headRow(here, act('stay', 'Stay', stuck ? 'go' : 'plain')) + lastAnswer() + (how ? `<div class="end">${act('ok', `Go to ${esc(w.st[G.sel].name)}<small>${gone.has(G.sel) ? 'Ruled out' : 'The hider could be here'}. ${esc([...how].join(', '))}</small>`, 'go wide')}</div>` : stuck ? `<p class="hint">Missed the connection. Stay put this turn.</p>` : `<p class="hint">Tap a stop to travel there.</p><p class="keys"><span><i></i>Could be here</span><span><i class="no"></i>Ruled out</span></p>`);
 }
 // Online: say who has dropped, and offer a way out.
 const away = () => { const off = G.players.filter(p => !p.online).map(p => esc(p.name)); return off.length ? `<p class="hint">${off.join(' and ')} lost the connection. Their place is kept.</p><div class="row end">${act('endgame', 'End this match', 'plain')}</div>` : ''; };
@@ -215,17 +232,17 @@ const toBeat = () => { const x = G.solo ? +records()[recordKey()] : G.results[0]
 function draw() {
   const { r, w } = G, m = w.map, turn = r ? (r.over ? r.over.turn : r.turn) : 0, clues = r?.log.filter(l => l.type === 'ask').length;
   $('#bar').innerHTML = `<div class="turn"><b>${turn ? 'Turn ' + turn : esc(m.name)}</b>${G.phase !== 'done' && toBeat() ? `<small>${toBeat()}</small>` : ''}</div>${r ? act('clues', `Clues <b>${clues}</b>`) + (G.phase === 'seek' ? act('hand', `Cards <b>${r.hand.length}</b>`) : '') : ''}<button id="menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>`;
-  $('#hexes').innerHTML = curses(); $('#info').hidden = true;
+  $('#hexes').innerHTML = stopsLeft() + curses(); $('#info').hidden = true;
   const box = $('#sheet'), focus = document.activeElement?.id, along = box.querySelector('.lots')?.scrollLeft; box.className = G.phase; box.innerHTML = sheet(); box.scrollTop = 0; if (along && box.querySelector('.lots')) box.querySelector('.lots').scrollLeft = along; if (focus && box.contains(document.getElementById(focus))) document.getElementById(focus).focus({ preventScroll: true });
-  const all = w.st.map(s => s.id), can = legal(), known = G.auto || G.watch;
-  const out = G.phase === 'done' ? new Set() : G.phase === 'hide' ? new Set(can ? all.filter(i => !can.has(i)) : []) : known ? new Set(all.filter(i => !r.cand.includes(i))) : G.marks;
+  const all = w.st.map(s => s.id), can = legal();
+  const out = G.phase === 'done' ? new Set() : G.phase === 'hide' ? new Set(can ? all.filter(i => !can.has(i)) : []) : ruledOut();
   const tokens = r ? r.pieces.map((p, i) => ({ at: p.at, color: RED, big: G.phase === 'seek' })) : [{ at: w.start, color: RED }];
   if (r && (G.phase === 'done' || G.watch || fleeing())) tokens.push({ at: r.hider, hider: true });
   if (G.phase === 'hide' && G.sel != null) tokens.push({ at: G.sel, hider: true });
-  const q = G.phase === 'seek' ? G.q : null, p = r?.pieces[G.active];
-  view.update({ can: G.phase === 'hide' && G.sel != null ? new Set([...can]) : can, out, sel: G.sel, tokens,
+  const q = G.phase === 'seek' ? G.q : null, p = r?.pieces[G.active], place = q ? q.group === 'Surroundings' : G.phase === 'seek' && !G.watch && r.step === 'ask' && G.tab === 'Surroundings';
+  view.update({ can: G.phase === 'hide' && G.sel != null ? new Set([...can]) : can, out, gone: !fleeing(), sel: G.sel, tokens,
     from: G.phase === 'hide' || !can ? null : fleeing() ? r.hider : p.at,
-    layer: G.phase === 'hide' ? 'terrain' : q?.id === 'density' ? 'density' : q && ['terrain', 'water'].includes(q.id) ? 'terrain' : '',
+    layer: G.phase === 'hide' || place ? 'terrain' : '', tags: q ? compare(q, p.at)?.tags : null,
     // On a globe a radar range is no circle and "nearer" has no straight edge, so light up the stops instead.
     glow: m.places && (q?.km || (q?.id === 'thermo' && p.prev != null)) ? new Set(all.filter(i => ['Yes', 'Warmer'].includes(q.answer(w, i, p)))) : null,
     line: q?.line ?? null, ring: q?.km && !m.places ? { at: p.at, km: q.km } : null, split: q?.id === 'ns' || q?.id === 'ew' ? { at: p.at, axis: q.id } : q?.id === 'thermo' && !m.places && p.prev != null ? { a: p.prev, b: p.at } : null,
