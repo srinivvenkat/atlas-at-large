@@ -1,9 +1,9 @@
 // Rules only: no drawing, no page. Runs in the browser and in Node.
 // Each turn: the seeker may ask one question, the hider answers and may play one card,
-// then the seeker travels one leg along any line (or stays). Every second turn the hider may slip one leg away,
-// and the seeker learns only which line they took. A round lasts until the hider is found.
+// then the seeker travels one leg along any line (or stays). Every fourth turn the hider rolls a die and may slip
+// one to three legs away, and the seeker learns only the direction. A round lasts until the hider is found.
 // The game has one seeker. The rules here work for several, moving as a team, which sim.cjs can try out.
-const RULES = { seekers: 1, minLegs: 2, bonus: true, slip: 2, refill: true };
+const RULES = { seekers: 1, minLegs: 2, bonus: true, slip: 4, again: 2 };
 
 // How sloppy the computer seekers are: random noise added to every choice they weigh.
 const SKILL = { sharp: 0.05, relaxed: 2.4 };
@@ -11,7 +11,7 @@ const SKILL = { sharp: 0.05, relaxed: 2.4 };
 const CARDS = {
   veto: { name: 'Veto', kind: 'Power', n: 3, text: 'Refuse the question just asked. It still counts as used, and you draw nothing for it.' },
   bonus: { name: 'Bonus turn', kind: 'Power', n: 3, match: true, text: 'Keep this. If you are found while holding it, you count as found one turn later.' },
-  ghost: { name: 'Hidden ticket', kind: 'Power', n: 2, text: 'Use this when you slip away. The seeker is not told which line you took.' },
+  ghost: { name: 'Hidden ticket', kind: 'Power', n: 2, text: 'Use this when you slip away. The seeker is not told which way you went.' },
   radar: { name: 'Jammed radar', kind: 'Curse', n: 2, ban: 'Radar', turns: 2, text: 'No radar questions for the next two turns.' },
   fog: { name: 'Thick fog', kind: 'Curse', n: 2, ban: 'Surroundings', turns: 2, text: 'No terrain, density or water questions for the next two turns.' },
   compass: { name: 'Broken compass', kind: 'Curse', n: 2, ban: 'Direction', turns: 2, text: 'No thermometer or compass questions for the next two turns.' },
@@ -69,13 +69,13 @@ const hidingSpots = (w, rules) => w.st.filter(s => w.legs[w.start][s.id] >= rule
 function shuffled(a, rnd) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 // step runs ask -> reply (hider may veto) -> keep (choose a drawn card) -> card (hider may play one) -> move,
-// and on every rules.slip-th turn -> slip (hider may ride one leg)
+// and on every rules.slip-th turn -> slip (hider has rolled the die and may ride away)
 function newRound(w, rules, hider, rnd = Math.random) {
   if (!hidingSpots(w, rules).includes(hider)) throw Error('Too close to the start');
   return {
     hider, trail: [hider], turn: 1, step: 'ask', pending: null, over: null,
     deck: shuffled(Object.entries(CARDS).filter(([, c]) => !c.match || rules.bonus).flatMap(([id, c]) => Array(c.n).fill(id)), rnd), hand: [], offer: [], bans: {}, stuck: 0,
-    log: [], used: {}, cand: hidingSpots(w, rules),
+    log: [], used: {}, again: 0, roll: 0, cand: hidingSpots(w, rules),
     pieces: Array.from({ length: rules.seekers }, () => ({ at: w.start, prev: null, moved: false }))
   };
 }
@@ -83,16 +83,17 @@ function newRound(w, rules, hider, rnd = Math.random) {
 const moves = (w, r, p) => r.stuck === r.turn ? new Map() : w.links[p.at];
 // The line questions share one allowance, so uses are counted under `count`.
 const question = (w, id) => w.questions.find(q => q.id === id);
-const usesLeft = (r, q) => q.uses - (r.used[q.count || q.id] || 0);
+// again: questions the seeker may ask once more after using them up, earned each time the hider slips away.
+const usesLeft = (r, q) => q.uses - (r.used[q.count || q.id] || 0), spare = (r, q) => usesLeft(r, q) > 0 || r.again > 0;
 const cursed = (r, q) => Math.max(r.bans[q.group] || 0, r.bans.all || 0) >= r.turn;
-const canAsk = (w, r, p, q) => !r.over && r.step === 'ask' && usesLeft(r, q) > 0 && !cursed(r, q) && (!q.ok || q.ok(w, p));
+const canAsk = (w, r, p, q) => !r.over && r.step === 'ask' && spare(r, q) && !cursed(r, q) && (!q.ok || q.ok(w, p));
 
 // q null means the seeker asks nothing, so the hider earns nothing.
 function ask(w, r, i, q) {
   if (r.over || r.step !== 'ask') return false;
   if (!q) { r.step = r.hand.some(c => playable(r, c)) ? 'card' : 'move'; return true; }
   if (!canAsk(w, r, r.pieces[i], q)) return false;
-  const k = q.count || q.id; r.used[k] = (r.used[k] || 0) + 1; r.pending = { i, q: q.id }; r.step = 'reply';
+  const k = q.count || q.id; if (usesLeft(r, q) > 0) r.used[k] = (r.used[k] || 0) + 1; else r.again--; r.pending = { i, q: q.id }; r.step = 'reply';
   return true;
 }
 // Answers the waiting question, or refuses it with a Veto. Returns the answer.
@@ -129,7 +130,7 @@ function playCard(r, id) {
   return true;
 }
 // to === the seeker's own stop means stay put.
-function travel(w, r, rules, i, to) {
+function travel(w, r, rules, i, to, rnd = Math.random) {
   const p = r.pieces[i], stay = to === p.at;
   if (r.over || r.step !== 'move' || p.moved || !(stay || moves(w, r, p).has(to))) return false;
   r.log.push({ turn: r.turn, seeker: i, type: 'move', from: p.at, to });
@@ -139,41 +140,50 @@ function travel(w, r, rules, i, to) {
   r.cand = r.cand.filter(c => c !== to);
   if (r.pieces.every(x => x.moved)) {
     r.pieces.forEach(x => { x.moved = false; });
-    if (rules.slip && r.turn % rules.slip === 0) r.step = 'slip'; else { r.turn++; r.step = 'ask'; }
+    if (rules.slip && r.turn % rules.slip === 0) { r.step = 'slip'; r.roll = 1 + Math.floor(rnd() * 6); } else { r.turn++; r.step = 'ask'; }
   }
   return true;
 }
 
-// Where the hider can slip to: any stop one leg away that no seeker is on.
-const slips = (w, r) => [...w.links[r.hider].keys()].filter(s => !r.pieces.some(p => p.at === s));
-// The stops the hider could be at after a getaway. line null: they stayed. line '': they rode something unknown.
-function after(w, r, line) {
-  if (line === null) return r.cand;
+// Slipping away. The hider rolls a six-sided die, and half of it, rounded up, is how many legs
+// they may ride at most: on any lines, but not through a seeker's stop.
+// The seeker learns the compass direction from the old stop to the new one, and never the roll.
+const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const heading = (w, a, b) => DIRS[Math.round(Math.atan2(w.st[b].x - w.st[a].x, w.st[a].y - w.st[b].y) / (Math.PI / 4) + 8) % 8];
+function reach(w, r, from, legs) {
+  const seen = new Set([from, ...r.pieces.map(p => p.at)]), out = [];
+  for (let ring = [from]; legs-- > 0;) { const next = []; for (const u of ring) for (const v of w.links[u].keys()) if (!seen.has(v)) { seen.add(v); next.push(v); } out.push(...next); ring = next; }
+  return out;
+}
+const FAR = 3, legsOf = roll => Math.ceil(roll / 2), slips = (w, r) => reach(w, r, r.hider, legsOf(r.roll));
+// The stops the hider could be at after a getaway, for someone who has not seen the roll.
+// dir null: they stayed. dir '': they went somewhere unknown.
+function after(w, r, dir) {
+  if (dir === null) return r.cand;
   const out = new Set();
-  for (const c of r.cand) for (const [to, lines] of w.links[c]) if ((line === '' || lines.has(line)) && !r.pieces.some(p => p.at === to)) out.add(to);
+  for (const c of r.cand) for (const to of reach(w, r, c, FAR)) if (dir === '' || heading(w, c, to) === dir) out.add(to);
   return [...out].sort((a, b) => a - b);
 }
-// Where two lines share the track, the hider is seen on the one that gives away least.
-const seenOn = (w, r, to) => [...w.links[r.hider].get(to)].map(l => [l, after(w, r, l).length]).sort((a, b) => b[1] - a[1])[0][0];
 // to === the hider's own stop means stay. hidden plays a Hidden ticket.
 function slip(w, r, rules, to, hidden) {
   if (r.over || r.step !== 'slip') return false;
   const stay = to === r.hider; if (!stay && !slips(w, r).includes(to)) return false;
   if (hidden && (stay || !r.hand.includes('ghost'))) return false;
-  const line = stay ? null : hidden ? '' : seenOn(w, r, to);
+  const dir = stay ? null : hidden ? '' : heading(w, r.hider, to);
   if (hidden) r.hand.splice(r.hand.indexOf('ghost'), 1);
-  r.cand = after(w, r, line); r.hider = to; r.trail.push(to);
-  if (!stay && rules.refill) r.used = {};
-  r.log.push({ turn: r.turn, type: 'slip', line }); r.turn++; r.step = 'ask';
+  r.cand = after(w, r, dir); r.hider = to; r.trail.push(to); r.roll = 0;
+  if (!stay) r.again += rules.again;
+  r.log.push({ turn: r.turn, type: 'slip', dir }); r.turn++; r.step = 'ask';
   return true;
 }
 // Computer hider: stay, or slip to where it should last longest: far from the seeker, with many stops still possible and ways out.
 function chooseSlip(w, r, rnd = Math.random) {
   const near = s => Math.min(...r.pieces.map(p => w.legs[p.at][s])), worth = (s, cand) => 1.1 * near(s) + 1.0 * Math.log2(cand) - (near(s) === 1 ? 1.5 : 0) + 0.15 * Math.min(4, w.links[s].size) + rnd() * 0.3;
+  const open = {}, left = dir => open[dir] ||= after(w, r, dir).length;
   let best = { to: r.hider, hidden: false, v: worth(r.hider, r.cand.length) + 0.4 };
   for (const to of slips(w, r)) {
-    const open = after(w, r, seenOn(w, r, to)).length, v = worth(to, open); if (v > best.v) best = { to, hidden: false, v };
-    if (r.hand.includes('ghost')) { const h = worth(to, after(w, r, '').length) - 1; if (h > best.v) best = { to, hidden: true, v: h }; }
+    const v = worth(to, left(heading(w, r.hider, to))); if (v > best.v) best = { to, hidden: false, v };
+    if (r.hand.includes('ghost')) { const h = worth(to, left('')) - 1; if (h > best.v) best = { to, hidden: true, v: h }; }
   }
   return best;
 }
@@ -231,7 +241,7 @@ function hiderPlays(w, r, rnd = Math.random) {
   const worth = { veto: 5, silence: 4.5, missed: 3.6, radar: 3, compass: 3, fog: 3, bonus: 4, ghost: 3.8 };
   if (r.step === 'keep') { const v = c => worth[c] - 1.5 * r.hand.filter(x => x === c).length + rnd() * 0.5; keep(r, v(r.offer[0]) >= v(r.offer[1]) ? 0 : 1); }
   if (r.step === 'card') {
-    const threat = r.pieces.some(p => moves(w, r, p).has(r.hider)), live = g => w.questions.some(q => (g === 'all' || q.group === g) && usesLeft(r, q) > 0) && !(Math.max(r.bans[g] || 0, r.bans.all || 0) > r.turn);
+    const threat = r.pieces.some(p => moves(w, r, p).has(r.hider)), live = g => w.questions.some(q => (g === 'all' || q.group === g) && spare(r, q)) && !(Math.max(r.bans[g] || 0, r.bans.all || 0) > r.turn);
     let id = null;
     if (r.hand.includes('missed') && (threat || (few && Math.min(...near) <= 2))) id = 'missed';
     else if (r.cand.length > 1) id = ['silence', 'radar', 'compass', 'fog'].find(c => r.hand.includes(c) && live(CARDS[c].ban)) || null;
@@ -241,4 +251,4 @@ function hiderPlays(w, r, rnd = Math.random) {
 // Longest hidden wins (with bonus turns), then most stops still possible.
 const rank = rs => [...rs].sort((a, b) => (b.turn + b.bonus) - (a.turn + a.bonus) || b.left - a.left);
 
-if (typeof module !== 'undefined') module.exports = { question, RULES, SKILL, buildWorld, hidingSpots, newRound, CARDS, cursed, reply, keep, playable, playCard, hiderPlays, moves, travel, slips, slip, after, seenOn, chooseSlip, ask, canAsk, usesLeft, chooseQuestion, chooseMove, chooseHide, rank };
+if (typeof module !== 'undefined') module.exports = { question, RULES, SKILL, buildWorld, hidingSpots, newRound, CARDS, cursed, reply, keep, playable, playCard, hiderPlays, moves, travel, slips, slip, after, chooseSlip, ask, canAsk, usesLeft, spare, DIRS, legsOf, heading, chooseQuestion, chooseMove, chooseHide, rank };

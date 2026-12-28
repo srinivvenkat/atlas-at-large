@@ -9,15 +9,15 @@ function link(a, b) { const A = mean(a), B = mean(b); let p = 0, q = 0, r = 0; a
 for (const map of MAPS.filter(m => !id || m.id === id)) {
   const base = E.buildWorld(map); if (base.legs[0].includes(Infinity)) throw Error(map.id + ' is not connected');
   for (const name of starts ? starts.split(',').map(s => s.trim()) : [map.start]) {
-    const w = { ...base, start: base.st.find(s => s.name === name).id }, all = []; let away = 0;
+    const w = { ...base, start: base.st.find(s => s.name === name).id }, all = []; let away = 0, dry = 0, turns = 0;
     const stops = E.hidingSpots(w, RULES).map(h => {
       const t = Array.from({ length: +games }, () => {
         const r = E.newRound(w, RULES, h, rnd);
         while (!r.over) {
           if (r.turn > 500) throw Error('a round that never ends');
-          const q = E.chooseQuestion(w, r, rnd, +noise); E.ask(w, r, q?.i, q?.q); E.hiderPlays(w, r, rnd);
+          const q = E.chooseQuestion(w, r, rnd, +noise); turns++; if (!q && r.cand.length > 1) dry++; E.ask(w, r, q?.i, q?.q); E.hiderPlays(w, r, rnd);
           if (!r.cand.includes(r.hider)) throw Error('clues ruled out the hider');
-          if (!E.travel(w, r, RULES, 0, E.chooseMove(w, r, 0, rnd, +noise))) throw Error('illegal move');
+          if (!E.travel(w, r, RULES, 0, E.chooseMove(w, r, 0, rnd, +noise), rnd)) throw Error('illegal move');
           if (r.step === 'slip') { const s = E.chooseSlip(w, r, rnd); if (s.to !== r.hider) away++; if (!E.slip(w, r, RULES, s.to, s.hidden)) throw Error('illegal getaway'); }
         }
         return r.over.turn + r.over.bonus;
@@ -25,7 +25,7 @@ for (const map of MAPS.filter(m => !id || m.id === id)) {
       all.push(...t); return { name: w.st[h].name, legs: w.legs[w.start][h], links: w.links[h].size, density: w.st[h].density, turns: mean(t) };
     }).sort((a, b) => b.turns - a.turns);
     all.sort((a, b) => a - b); const by = (k, v) => { const a = stops.filter(s => s[k] === v).map(s => s.turns); return a.length ? mean(a).toFixed(1) : '-'; };
-    console.log(`${map.name} from ${name}: found on turn ${mean(all).toFixed(1)} on average, 95% by turn ${all[all.length * .95 | 0]}, latest ${all.at(-1)}, getaways ${(away / all.length).toFixed(1)}
+    console.log(`${map.name} from ${name}: found on turn ${mean(all).toFixed(1)} on average, 95% by turn ${all[all.length * .95 | 0]}, latest ${all.at(-1)}, getaways ${(away / all.length).toFixed(1)}, no useful question on ${(100 * dry / turns).toFixed(0)}% of turns
   by legs from the start: ${[2, 3, 4, 5, 6, 7].map(v => `${v}: ${by('legs', v)}`).join('  ')}   by density: ${[1, 2, 3, 4, 5].map(v => `${v}: ${by('density', v)}`).join('  ')}
   lasting longer goes with: distance ${link(stops.map(s => s.legs), stops.map(s => s.turns))}, density ${link(stops.map(s => s.density), stops.map(s => s.turns))}, links ${link(stops.map(s => s.links), stops.map(s => s.turns))}
   hardest to find: ${stops.slice(0, 6).map(s => `${s.name} ${s.turns.toFixed(1)} (${s.legs} legs, ${s.links} links)`).join(', ')}`);

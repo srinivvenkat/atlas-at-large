@@ -11,7 +11,7 @@ for (const map of MAPS) for (let g = 0; g < 60; g++) {
   for (let k = 0; k < 3000; k++) {
     s = wire(s); const h = s.order[s.at], sk = pick([...Array(n).keys()].filter(i => i !== h)), sent = wire(R.view(s, sk, on)), v = R.cleanView(sent), rules = E.RULES;
     assert.ok(v); assert.ok(!JSON.stringify(sent).includes('tokentoken'));
-    if (s.phase === 'seek') { assert.equal(sent.r.hider, null); assert.deepEqual(sent.r.trail, []); assert.ok(sent.r.hand.every(c => c === 'secret')); assert.deepEqual([sent.r.deck, sent.r.offer], [[], []]); assert.ok(full.cand.includes(full.hider)); assert.deepEqual(v.r.cand, full.cand); }
+    if (s.phase === 'seek') { assert.equal(sent.r.hider, null); assert.equal(sent.r.roll, 0); assert.equal(v.r.again, full.again); assert.deepEqual(sent.r.trail, []); assert.ok(sent.r.hand.every(c => c === 'secret')); assert.deepEqual([sent.r.deck, sent.r.offer], [[], []]); assert.ok(full.cand.includes(full.hider)); assert.deepEqual(v.r.cand, full.cand); }
     if (s.phase === 'done' && s.last) break;
     const send = () => assert.equal(R.act(s, h, { t: 'round', r: wire(R.share(full)) }, on), null), go = (mine, m) => { assert.ok(R.play(w, full, mine, m), JSON.stringify(m)); full = wire(full); send(); };
     if (s.phase === 'hide') { full = E.newRound(w, rules, pick(E.hidingSpots(w, rules))); assert.ok(R.act(s, sk, { t: 'round', r: R.share(full) }, on)); assert.ok(R.act(s, h, { t: 'round', r: { ...R.share(full), step: '<b>' } }, on)); send(); rounds++; }

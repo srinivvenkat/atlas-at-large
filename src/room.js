@@ -3,7 +3,7 @@
 // which sends everyone else only the public part. No network code here, so it can be tested alone.
 const ROOM = (() => {
   const E = typeof require === 'function' && typeof module !== 'undefined' ? { ...require('./engine.js'), ...require('./maps.js') }
-    : { RULES, CARDS, buildWorld, hidingSpots, newRound, question, ask, reply, keep, playCard, travel, slip, rank, MAPS };
+    : { RULES, CARDS, buildWorld, hidingSpots, newRound, question, ask, reply, keep, playCard, travel, slip, rank, DIRS, MAPS };
   const worlds = {}, world = id => worlds[id] ||= E.buildWorld(E.MAPS.find(m => m.id === id));
   const MAX = 2, NO = 'That move is not allowed right now.', int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
@@ -68,8 +68,8 @@ const ROOM = (() => {
     if (ok && r.step === 'reply' && !r.hand.includes('veto')) E.reply(w, r, false); // nothing to decide
     return !!ok;
   }
-  // What may leave the hider's device: no hiding place, no deck, no cards, until the round is over.
-  const share = r => ({ ...r, deck: [], offer: [], hider: r.over ? r.hider : null, trail: r.over ? r.trail : [], hand: r.over ? r.hand : r.hand.map(() => 'secret') });
+  // What may leave the hider's device: no hiding place, no die roll, no deck, no cards, until the round is over.
+  const share = r => ({ ...r, deck: [], offer: [], roll: 0, hider: r.over ? r.hider : null, trail: r.over ? r.trail : [], hand: r.over ? r.hand : r.hand.map(() => 'secret') });
 
   /* on every device: rebuild what arrived from known values only, so a bad message cannot break or script the page */
   function clean(w, r) {
@@ -79,7 +79,7 @@ const ROOM = (() => {
       if (!['ask', 'reply', 'keep', 'card', 'move', 'slip'].includes(r.step) || arr(r.pieces, 3).length !== E.RULES.seekers) return null;
       const o = r.over && { turn: n(r.over.turn), bonus: n(r.over.bonus), left: n(r.over.left) };
       return {
-        turn: n(r.turn), step: r.step, over: o, stuck: n(r.stuck), hider: o ? n(r.hider, 0, N) : null, trail: o ? arr(r.trail, 5000).map(s => n(s, 0, N)) : [], deck: [], offer: [],
+        turn: n(r.turn), step: r.step, over: o, stuck: n(r.stuck), again: n(r.again), roll: 0, hider: o ? n(r.hider, 0, N) : null, trail: o ? arr(r.trail, 5000).map(s => n(s, 0, N)) : [], deck: [], offer: [],
         pending: r.pending ? { i: seat(r.pending.i), q: qid(r.pending.q) } : null, cand: arr(r.cand, N + 1).map(c => n(c, 0, N)),
         hand: arr(r.hand, 30).map(c => c === 'secret' && !o ? c : card(c)),
         used: Object.fromEntries(Object.entries(r.used).map(([k, v]) => [w.questions.some(q => (q.count || q.id) === k) ? k : qid(k), n(v)])),
@@ -87,7 +87,7 @@ const ROOM = (() => {
         pieces: r.pieces.map(p => ({ at: n(p.at, 0, N), prev: p.prev === null ? null : n(p.prev, 0, N), moved: !!p.moved })),
         log: arr(r.log, 5000).map(l => l.type === 'ask' ? { type: 'ask', turn: n(l.turn), seeker: seat(l.seeker), q: qid(l.q), name: text(l.name, 40), at: n(l.at, 0, N), text: text(l.text, 160), answer: text(l.answer, 20), drew: n(l.drew) }
           : l.type === 'card' ? { type: 'card', turn: n(l.turn), card: card(l.card) }
-          : l.type === 'slip' ? { type: 'slip', turn: n(l.turn), line: l.line === null || l.line === '' ? l.line : w.map.lines.find(x => x.name === l.line).name }
+          : l.type === 'slip' ? { type: 'slip', turn: n(l.turn), dir: l.dir === null || l.dir === '' || E.DIRS.includes(l.dir) ? l.dir : n(NaN) }
           : { type: 'move', turn: n(l.turn), seeker: seat(l.seeker), from: n(l.from, 0, N), to: n(l.to, 0, N) })
       };
     } catch { return null; }

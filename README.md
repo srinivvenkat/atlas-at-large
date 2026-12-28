@@ -10,7 +10,7 @@ To install it, open that page in Chrome on Android and choose **Install app** fr
 
 1. **Hide.** The hider secretly picks one stop at least two legs from where the seeker starts, to hide at.
 2. **Seek.** Each turn the seeker asks one question. The hider answers, earns a card and may play one card. Then the seeker travels one leg or stays put.
-3. **Slip away.** After every second turn the hider may ride one leg to another stop, but not onto the seeker. The seeker sees which line they took, not where they got off, and can use every question again. The map works out where the hider could now be.
+3. **Slip away.** After every fourth turn, the hider rolls a die in secret. Half the roll, rounded up, is how many legs they may ride, so one to three, on any lines. They can't ride through or onto the seeker's stop. The seeker learns only the direction from the old stop to the new one, out of eight, or that the hider stayed. If the hider moves, the seeker may repeat two questions they have used up. The map keeps track of where the hider could be.
 4. **Found.** Stopping at the hider's stop finds them at once.
 5. **Win.** A round lasts until the hider is found. Then the players swap. Whoever lasted longer wins, counting Bonus turn cards still in hand. If that is level, the one who left the seeker with more possible stops wins.
 
@@ -18,7 +18,7 @@ To install it, open that page in Chrome on Android and choose **Install app** fr
 
 **Questions.** All are answered from where the seeker stands.
 
-| Question | Answer | Uses, until the hider slips away | Cards drawn |
+| Question | Answer | Uses in a round | Cards drawn |
 |---|---|---|---|
 | Radar, three distances set per map | Yes or no | 1 each | 2, keep 1 |
 | Terrain: same as here? | Yes or no | 2 | 1 |
@@ -37,7 +37,7 @@ The hider starts with none. Each answer earns a card from a shuffled deck, and t
 |---|---|---|
 | Veto | 3 | Refuse the question just asked. It still counts as used. |
 | Bonus turn | 3 | If found while holding it, count as found one turn later. Only in games where both players hide. |
-| Hidden ticket | 2 | Use it when slipping away. The seeker is not told the line. |
+| Hidden ticket | 2 | Use it when slipping away. The seeker is not told the direction. |
 | Jammed radar | 2 | No radar questions for the next two turns. |
 | Thick fog | 2 | No terrain, density or water questions for the next two turns. |
 | Broken compass | 2 | No thermometer or compass questions for the next two turns. |
@@ -56,14 +56,14 @@ Each map's starting stop was chosen by letting the computer hunt for every possi
 
 | Map | Start | Found on average, relaxed / sharp computer | 95% of rounds over by |
 |---|---|---|---|
-| London | Waterloo | turn 10.8 / 8.5 | turn 18 / 14 |
-| New York | Times Square | turn 10.6 / 8.6 | turn 18 / 14 |
-| Switzerland | Thun | turn 10.9 / 10.1 | turn 19 / 17 |
-| Japan | Osaka | turn 9.7 / 8.2 | turn 16 / 13 |
-| India | Nagpur | turn 11.7 / 10.5 | turn 20 / 17 |
-| Schengen Europe | Prague | turn 12.6 / 10.1 | turn 21 / 17 |
+| London | Waterloo | turn 13.7 / 9.6 | turn 28 / 21 |
+| New York | Times Square | turn 14.8 / 10.2 | turn 29 / 21 |
+| Switzerland | Thun | turn 13.4 / 11.6 | turn 26 / 22 |
+| Japan | Osaka | turn 11.2 / 8.9 | turn 21 / 15 |
+| India | Nagpur | turn 16.4 / 13.2 | turn 30 / 24 |
+| Schengen Europe | Prague | turn 17.0 / 12.9 | turn 29 / 24 |
 
-Almost no simulated round went past turn 30; the longest took 32, on the Schengen map. Before the hider could slip away, stops with a single connection were clearly the best. Now a hider there is easily cornered, and distance from the start matters little, though New York still leans towards its edge. Busy central areas remain the easiest for the computer to search. People may find that different.
+The longest of more than 40,000 simulated rounds took 64 turns. The hider slips away about once or twice in a round. A full six-sided die, or slipping away every second turn, left the seeker with too little to go on: some of those rounds never ended. How far a stop is from the start now matters little on most maps, though on the Schengen map distant stops still last a little longer. Stops with few connections last longest. People may find that different.
 
 ## Where the maps bend reality
 

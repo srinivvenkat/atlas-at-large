@@ -2,18 +2,18 @@
 // The host's page runs the room (ROOM). The hider's page alone holds the full round and shares only its public part.
 const Net = {
   // Raise the number in PREFIX when a change means old and new versions cannot play together.
-  PREFIX: 'atlas-at-large-3-', BEAT: 4000, LOST: 13000,
+  PREFIX: 'atlas-at-large-4-', BEAT: 4000, LOST: 13000,
   store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage is optional */ } return null; },
   token() { if (!this.me) { this.me = this.store('atlas-token'); if (!/^\w{32}$/.test(this.me)) { this.me = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); this.store('atlas-token', this.me); } } return this.me; },
   link(code) { return location.protocol.startsWith('http') ? `${location.origin}${location.pathname}#join=${code}` : ''; },
-  saved() { const s = this.store('atlas-room'); return s && /^[A-Z]{6}$/.test(s.code) && Date.now() - s.when < 3 * 3600e3 ? s : null; },
+  saved() { const s = this.store('atlas-room-4'); return s && /^[A-Z]{6}$/.test(s.code) && Date.now() - s.when < 3 * 3600e3 ? s : null; },
 
   /* starting and stopping */
   begin(on, name) { this.stop(); Object.assign(this, { on, name: name || '', live: true, fails: 0, conn: null, room: null, keeper: null, fresh: true, known: false }); this.timer = setInterval(() => this.beat(), this.BEAT); this.wake(); },
   host(on, name, cfg) { this.begin(on, name); this.room = ROOM.create(this.newCode()); ROOM.join(this.room, this.token(), name); if (cfg) ROOM.act(this.room, 0, { t: 'cfg', cfg }); this.seats = new Map(); this.openRoom(true); },
   join(on, name, code) { this.begin(on, name); this.code = code; this.dial(); },
   resume(on, name) { const s = this.saved(); if (!s) return false; if (!s.room) { this.join(on, name, s.code); this.known = true; return true; } this.begin(on, name); this.room = s.room; this.known = true; this.seats = new Map(); this.openRoom(false); return true; },
-  leave() { if (this.live && !this.room) this.up({ t: 'leave' }); else if (this.live) for (const c of this.seats.values()) c.send({ t: 'gone', error: 'The host closed the game.' }); this.store('atlas-room', null); const p = this.peer; this.peer = null; this.stop(); setTimeout(() => p?.destroy(), 400); },
+  leave() { if (this.live && !this.room) this.up({ t: 'leave' }); else if (this.live) for (const c of this.seats.values()) c.send({ t: 'gone', error: 'The host closed the game.' }); this.store('atlas-room-4', null); const p = this.peer; this.peer = null; this.stop(); setTimeout(() => p?.destroy(), 400); },
   stop() { this.live = false; clearInterval(this.timer); clearTimeout(this.again); this.peer?.destroy(); this.peer = this.conn = null; },
   newCode() { const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; return [...crypto.getRandomValues(new Uint32Array(6))].map(n => L[n % L.length]).join(''); },
   newPeer(id) { const o = { ...(window.ATLAS_PEER || {}) }; return id ? new Peer(id, o) : new Peer(o); },
@@ -51,7 +51,7 @@ const Net = {
   },
   to(i, m) { const t = this.room.players[i]?.token; if (t === this.token()) this.fromRoom(m); else { const c = this.seats.get(t); if (c?.open) c.send(m); } },
   online() { return this.room.players.map(p => p.token === this.token() || !!this.seats.get(p.token)?.open); },
-  tell() { if (!this.live) return; const on = this.online(); this.store('atlas-room', { code: this.room.code, room: this.room, when: Date.now() }); this.room.players.forEach((_, i) => this.to(i, ROOM.view(this.room, i, on))); },
+  tell() { if (!this.live) return; const on = this.online(); this.store('atlas-room-4', { code: this.room.code, room: this.room, when: Date.now() }); this.room.players.forEach((_, i) => this.to(i, ROOM.view(this.room, i, on))); },
   drop(c) { if (this.live && c.token && this.seats.get(c.token) === c) { this.seats.delete(c.token); this.tell(); } },
 
   /* a guest */
@@ -63,7 +63,7 @@ const Net = {
       c.on('data', m => { if (peer !== this.peer) return; this.heard = Date.now(); if (m?.t !== 'beat') this.fromRoom(m); });
       c.on('close', () => this.redial(peer)); c.on('error', () => this.redial(peer));
     });
-    peer.on('error', e => { if (peer !== this.peer) return; if (e.type === 'peer-unavailable' && !this.known) { this.stop(); this.store('atlas-room', null); return this.on.gone('No open game has that code. Check it, and ask the host to have the game on screen. If that fails, both of you should close the game and open it again.'); } this.redial(peer); });
+    peer.on('error', e => { if (peer !== this.peer) return; if (e.type === 'peer-unavailable' && !this.known) { this.stop(); this.store('atlas-room-4', null); return this.on.gone('No open game has that code. Check it, and ask the host to have the game on screen. If that fails, both of you should close the game and open it again.'); } this.redial(peer); });
   },
   redial(peer) { if (peer !== this.peer || !this.live) return; this.peer = this.conn = null; peer.destroy(); this.on.link(false); this.again = setTimeout(() => this.live && this.dial(), Math.min(6000, 800 * ++this.fails)); },
   beat() {
@@ -82,12 +82,12 @@ const Net = {
   rename(name) { this.name = name; if (this.room) { ROOM.join(this.room, this.token(), name); this.tell(); } else if (this.conn?.open) this.conn.send({ t: 'hello', token: this.token(), name }); },
   fromRoom(m) {
     if (!this.live || !m) return;
-    if (m.t === 'gone') { const e = String(m.error).slice(0, 120); this.store('atlas-room', null); this.stop(); return this.on.gone(e); }
+    if (m.t === 'gone') { const e = String(m.error).slice(0, 120); this.store('atlas-room-4', null); this.stop(); return this.on.gone(e); }
     if (m.t === 'error') return this.on.error(String(m.error).slice(0, 120));
     if (m.t === 'do') { if (this.keeper && !this.keeper.r.over) { if (ROOM.play(this.keeper.w, this.keeper.r, false, m.m || {})) this.share(); } return; }
     if (m.t !== 'state') return;
     const v = ROOM.cleanView(m); if (!v) return this.on.error('The other device sent something this version cannot read.');
-    if (!this.room) this.store('atlas-room', { code: v.code, when: Date.now() });
+    if (!this.room) this.store('atlas-room-4', { code: v.code, when: Date.now() });
     this.known = true; this.fails = 0; this.on.link(true);
     if (v.me === v.turnOf && ['hide', 'seek', 'done'].includes(v.phase)) { // I am the hider: my own copy has the secrets
       const w = ROOM.world(v.cfg.map), kept = this.keeper || this.store('atlas-keep');
